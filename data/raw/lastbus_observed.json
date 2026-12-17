@@ -1,0 +1,6 @@
+{
+  "_comment": "동대문(DDP) 정류장 실시간 도착(OA-1091)으로 두 번(2026-12-05·12-09 새벽 02:56) 확인한 마지막 도착. 서울시 첫·막차(OA-15334) 막차보다 늦게까지 와서, 그 노선 모든 정류장의 막차를 extend_min 만큼 늦춤. ddp_last = 동대문 정류장 기준 마지막 도착(확인값).",
+  "N62": {"ddp_ars": "02173", "listed_last": "02:58", "ddp_last": "03:17", "extend_min": 19},
+  "N30": {"ddp_ars": "02173", "listed_last": "02:42", "ddp_last": "03:59", "extend_min": 77},
+  "N26": {"ddp_ars": "01023", "listed_last": "02:36", "ddp_last": "03:34", "extend_min": 58}
+}

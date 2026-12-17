@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>집으로 · 사용 데이터</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<link rel="stylesheet" href="/shared/base.css">
+<style>
+ body{padding:28px 16px 48px}
+ .wrap{max-width:1040px;margin:0 auto}
+ h1{font-size:24px;margin:0 0 6px} .lead{color:var(--ink2);line-height:1.6;margin:0 0 20px;font-size:15px}
+ .tbl{background:#fff;border-radius:16px;box-shadow:0 6px 24px rgba(0,0,0,.06);overflow-x:auto}
+ table{border-collapse:collapse;width:100%;min-width:760px;font-size:14px;line-height:1.5}
+ th,td{text-align:left;padding:11px 14px;border-bottom:1px solid #EEF0F2;vertical-align:top}
+ th{font-size:13px;color:var(--gray);font-weight:600;white-space:nowrap} tr:last-child td{border-bottom:0}
+ td:first-child{font-weight:600} td:nth-child(4){white-space:nowrap}
+ .back{display:inline-block;margin-bottom:18px;color:var(--gray);font-size:14px;text-decoration:none}
+</style></head>
+<body><div class="wrap">
+ <a class="back" href="/intro/">← 바로가기</a>
+ <h1>사용 데이터의 출처와 수집 기간</h1>
+ <p class="lead">집으로는 개인 단위 자료 없이 공개된 집계 데이터만 씁니다. 수요와 시각표는 미리 모아 두었고, 버스 도착 정보와 지도는 이용하는 순간에 조회합니다.</p>
+ <div class="tbl"><table>
+  <thead><tr><th>데이터</th><th>출처</th><th>데이터 기간</th><th>수집한 때</th><th>쓰는 곳</th></tr></thead>
+  <tbody>
+<tr><td>버스 노선별·정류장별·시간대별 승하차 (OA-12913)</td><td>서울 열린데이터광장</td><td>2024년 5월 ~ 2026년 10월 (30개월, 서울 전역 9,781개 정류소 00~04시)</td><td>2026.11 ~ 2026.12.15</td><td>수요 수준(적음·보통·많음), 수요 모형, 귀가 방향 추정</td></tr>
+<tr><td>버스 노선별·정류장별 승하차, 일별 (OA-12912)</td><td>서울 열린데이터광장</td><td>2025.11.1 ~ 2026.10.31 (동대문 20개 정류소)</td><td>2026.12.2 ~ 12.3</td><td>요일·공휴일에 따른 수요 차이</td></tr>
+<tr><td>버스 정류소 위치 (OA-15067)</td><td>서울 열린데이터광장</td><td>2026.11.2 기준</td><td>2026.12.1</td><td>정류소 좌표, 걷는 거리</td></tr>
+<tr><td>버스 노선별 정류소 (OA-1095)</td><td>서울 열린데이터광장</td><td>2026.11.2 기준</td><td>2026.12.1</td><td>올빼미버스 14개 노선 경로</td></tr>
+<tr><td>노선·정류장 마스터 (OA-21230, OA-21231)</td><td>서울 열린데이터광장</td><td>2026.12.2 기준</td><td>2026.12.2</td><td>노선·정류장 번호 맞추기</td></tr>
+<tr><td>노선별 정류장 구간 평균 운행시간 (OA-21217)</td><td>서울 열린데이터광장</td><td>2026.10.26 ~ 11.22 (4주, 00~05시)</td><td>2026.12.1</td><td>심야버스 타는 시간</td></tr>
+<tr><td>정류소별 첫차·막차 시각 (서울특별시 정류소정보조회 서비스)</td><td>공공데이터포털 · 서울특별시</td><td>2026.12.8 ~ 12.9 조회 시점 (올빼미버스 노선·정류소 2,076건)</td><td>2026.12.8 ~ 12.9</td><td>버스로 갈 수 있는지 판정, 기다리는 시간</td></tr>
+<tr><td>반딧불이버스 노선·시각 (서울특별시 노선정보조회 서비스)</td><td>공공데이터포털 · 서울특별시</td><td>2026.12.16 조회 시점</td><td>2026.12.16</td><td>근로자 귀가 안내</td></tr>
+<tr><td>수도권 생활이동 (OA-22657)</td><td>서울 열린데이터광장 (서울특별시·KT)</td><td>2026년 10월 (일별 31일)</td><td>2026.12.2</td><td>귀가 지역 분포 점검 (분석 탭)</td></tr>
+<tr><td>행정동별 서울 생활인구 (OA-23016)</td><td>서울 열린데이터광장 (서울특별시·KT)</td><td>2026년 10월</td><td>2026.12.2</td><td>심야 잠재 수요 점검 (분석 탭)</td></tr>
+<tr><td>지하철 호선별 첫차·막차 (OA-15492)</td><td>서울 열린데이터광장 (서울교통공사)</td><td>2026.12.1 갱신본</td><td>2026.12.1</td><td>화면 참고 표시 (계산에 쓰지 않음)</td></tr>
+<tr><td>버스 도착 정보 (OA-1091)</td><td>공공데이터포털 · 서울특별시</td><td>미리 모으지 않고 이용 시점에 조회</td><td>실시간</td><td>첫 버스 기다리는 시간</td></tr>
+<tr><td>카카오맵 지도·장소 검색·도보 길찾기</td><td>카카오</td><td>미리 모으지 않고 이용 시점에 조회</td><td>실시간</td><td>지도, 목적지 찾기, 걷는 길</td></tr>
+  </tbody></table></div>
+</div></body></html>

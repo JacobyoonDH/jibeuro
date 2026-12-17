@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="only light">
+<meta name="theme-color" content="#0F9F6E">
+<title>집으로 · 기사 탑승 확인</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="/shared/base.css?v=1208n">
+<style>
+  body { margin: 0; background: #F2F4F6; font-family: "Pretendard Variable", Pretendard, -apple-system, sans-serif; color: #191F28; }
+  .wrap { max-width: 640px; margin: 0 auto; padding-bottom: 40px; }
+  header { position: sticky; top: 0; z-index: 600; background: #0F9F6E; color: #fff; padding: 14px 16px; display: flex; align-items: center; gap: 10px; }
+  header .logo { width: 32px; height: 32px; border-radius: 10px; background: #fff; color: #0F9F6E; display: grid; place-items: center; font-weight: 800; }
+  header b { font-size: 18px; } header .clock { margin-left: auto; font-weight: 800; background: rgba(255,255,255,.18); padding: 5px 10px; border-radius: 999px; font-size: 14px; }
+  .trips { display: flex; gap: 6px; padding: 12px 16px 0; overflow-x: auto; scrollbar-width: none; }
+  .trips button { flex: none; border: 1.5px solid #D1D6DB; background: #fff; border-radius: 999px; padding: 8px 14px; font: inherit; font-weight: 800; color: #4E5968; }
+  .trips button.on { background: #191F28; border-color: #191F28; color: #fff; }
+  #map { height: 220px; margin: 12px 16px 0; border-radius: 16px; overflow: hidden; }
+  .gps { margin: 12px 16px 0; display: flex; align-items: center; gap: 10px; background: #fff; border-radius: 14px; padding: 12px 14px; }
+  .gps p { margin: 0; flex: 1; font-size: 14px; } .gps p small { display: block; color: #8B95A1; font-size: 12px; }
+  .gps button { border: 0; border-radius: 10px; padding: 10px 14px; font: inherit; font-weight: 800; background: #0F9F6E; color: #fff; }
+  .gps button.off { background: #E5E8EB; color: #4E5968; }
+  .stop { margin: 12px 16px 0; background: #fff; border-radius: 16px; padding: 14px; }
+  .stop h3 { margin: 0 0 2px; font-size: 17px; display: flex; gap: 8px; align-items: baseline; }
+  .stop h3 em { font-style: normal; color: #0F9F6E; font-size: 15px; }
+  .stop .meta { font-size: 13px; color: #8B95A1; margin: 0 0 10px; }
+  .rider { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid #F2F4F6; }
+  .rider b { font-size: 16px; } .rider span { font-size: 12px; color: #8B95A1; }
+  .rider .st { margin-left: auto; }
+  .rider button { min-width: 92px; height: 42px; border-radius: 12px; border: 1.5px solid #0F9F6E; background: #fff; color: #0F9F6E; font: inherit; font-weight: 800; }
+  .rider button.on { background: #0F9F6E; color: #fff; }
+  .rider .ns { color: #E5484D; font-weight: 800; font-size: 13px; }
+  .empty { margin: 40px 16px; text-align: center; color: #6B7684; line-height: 1.6; }
+  .sum { margin: 12px 16px 0; font-size: 14px; color: #4E5968; }
+  .bus-mark { width: 34px; height: 34px; border-radius: 50%; background: #fff; display: grid; place-items: center; font-size: 18px; box-shadow: 0 0 0 4px rgba(15,159,110,.35); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><div class="logo">路</div><b>기사 탑승 확인</b><span class="clock" id="clock">--:--</span></header>
+  <div class="trips" id="trips"></div>
+  <div id="map"></div>
+  <div class="gps"><p id="gps-t">내 위치 보내기 꺼짐<small>켜면 승객 화면과 가족 공유 화면에 셔틀 위치가 실시간으로 보여요</small></p><button id="gps-b" class="off">켜기</button></div>
+  <p class="sum" id="sum"></p>
+  <div id="stops"></div>
+</div>
+<script src="/vendor/leaflet/leaflet.js"></script>
+<script src="/config.js"></script>
+<script src="/shared/api.js?v=1217a"></script>
+<script src="/shared/map.js?v=1217a"></script>
+<script>
+const D = { trip: null, data: null, watch: null, last: 0, here: null };
+const $ = (s) => document.querySelector(s);
+let map;
+async function load() {
+  try { D.data = await API.get("/api/admin/driver"); } catch (e) { $("#stops").innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
+  $("#clock").textContent = D.data.now;
+  const trips = D.data.trips;
+  if (!trips.length) { D.trip = null; D.fitted = false; if (map) { map.clear(); map.mover("me", D.here || null, '<div class="bus-mark">🚐</div>'); } $("#trips").innerHTML = ""; $("#stops").innerHTML = `<p class="empty">아직 게시된 운행이 없어요.<br>운영 콘솔에서 편성을 게시하면 여기에 승차 명단이 나와요.</p>`; $("#sum").textContent = ""; return; }
+  if (!D.trip || !trips.some((t) => t.trip_id === D.trip)) D.trip = trips[0].trip_id;
+  $("#trips").innerHTML = trips.map((t) => `<button class="${t.trip_id === D.trip ? "on" : ""}" data-t="${t.trip_id}">${esc(t.trip_id)}호 · ${t.stops[0] ? t.stops[0].time : ""} 출발</button>`).join("");
+  const t = trips.find((x) => x.trip_id === D.trip);
+  const all = t.stops.flatMap((s) => s.riders), ok = all.filter((r) => r.boarded_at).length;
+  $("#sum").innerHTML = `승차 예정 <b>${all.length}명</b> · 탑승 확인 <b>${ok}명</b>${all.some((r) => r.noshow) ? ` · 노쇼 ${all.filter((r) => r.noshow).length}명` : ""}`;
+  $("#stops").innerHTML = t.stops.filter((s) => s.riders.length || s.alight).map((s) => `<div class="stop"><h3><em>${s.time}</em>${esc(s.name)}</h3>
+    <p class="meta">${s.riders.length ? `승차 ${s.riders.length}명` : ""}${s.riders.length && s.alight ? " · " : ""}${s.alight ? `하차 ${s.alight}명` : ""}</p>
+    ${s.riders.map((r) => `<div class="rider"><div><b>${esc(r.name)}</b><br><span>${esc(r.id)}</span></div><div class="st">${r.noshow ? `<span class="ns">노쇼 기록됨</span>` : `<button class="${r.boarded_at ? "on" : ""}" data-a="${r.id}" data-on="${r.boarded_at ? 1 : 0}">${r.boarded_at ? "✓ 탑승" : "탑승 확인"}</button>`}</div></div>`).join("")}</div>`).join("");
+  draw(t);
+}
+function draw(t) {
+  map.clear();
+  if (t.path && t.path.length > 1) map.line(t.path, { color: "#0F9F6E", weight: 5, opacity: .7 });
+  t.stops.forEach((s) => { if (s.riders.length) { map.dot(s.coord); map.label(s.coord, `${s.time} 승차 ${s.riders.length}`, "green"); } });
+  const pos = D.here || (t.position && t.position.coord);
+  map.mover("me", pos || null, '<div class="bus-mark">🚐</div>');
+  if (!D.fitted) { map.fit([t.path && t.path.length ? t.path : t.stops.map((s) => s.coord)], [30, 30]); D.fitted = true; }
+}
+document.addEventListener("click", async (e) => {
+  const tb = e.target.closest("[data-t]"); if (tb) { D.trip = tb.dataset.t; D.fitted = false; load(); return; }
+  const b = e.target.closest("[data-a]");
+  if (b) {
+    b.disabled = true;
+    try { await API.post("/api/admin/driver/board", { application_id: b.dataset.a, undo: b.dataset.on === "1" }); toast(b.dataset.on === "1" ? "탑승 확인을 취소했어요" : "탑승을 확인했어요"); }
+    catch (err) { toast("확인하지 못했어요. 다시 눌러 주세요"); }
+    load();
+  }
+});
+$("#gps-b").onclick = () => {
+  const btn = $("#gps-b");
+  if (D.watch != null) { navigator.geolocation.clearWatch(D.watch); D.watch = null; btn.textContent = "켜기"; btn.classList.add("off"); $("#gps-t").firstChild.textContent = "내 위치 보내기 꺼짐"; return; }
+  if (!navigator.geolocation) { toast("이 기기에서는 위치를 쓸 수 없어요"); return; }
+  D.watch = navigator.geolocation.watchPosition(async (p) => {
+    D.here = [p.coords.latitude, p.coords.longitude];
+    $("#gps-t").firstChild.textContent = `위치 보내는 중 · 오차 약 ${Math.round(p.coords.accuracy)}m`;
+    map.mover("me", D.here, '<div class="bus-mark">🚐</div>');
+    if (Date.now() - D.last > 8000 && D.trip) { D.last = Date.now(); try { await API.post("/api/admin/driver/position", { trip_id: D.trip, coord: D.here }); } catch {} }
+  }, (err) => {
+    toast("위치를 받지 못했어요. 위치 사용을 허용했는지 확인해 주세요");
+    if (D.watch != null) { navigator.geolocation.clearWatch(D.watch); D.watch = null; }
+    btn.textContent = "켜기"; btn.classList.add("off"); $("#gps-t").firstChild.textContent = "내 위치 보내기 꺼짐";
+  }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+  btn.textContent = "끄기"; btn.classList.remove("off");
+};
+(async () => {
+  let meta = {}; try { meta = await API.get("/api/meta"); } catch {}
+  await JMap.ready(meta.kakao_js_key);
+  map = JMap.create(document.getElementById("map"), { zoomControl: false });
+  await load(); setInterval(load, 10000);
+})();
+</script>
+</body>
+</html>

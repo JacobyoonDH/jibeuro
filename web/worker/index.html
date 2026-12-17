@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14131C">
+<meta name="color-scheme" content="only light">
+<meta name="supported-color-schemes" content="light">
+<title>집으로 · 새벽 퇴근길 귀가</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="media/icon-192.png">
+<link rel="icon" type="image/png" href="media/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="집으로">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<!-- 글꼴 서버가 느려도 첫 화면이 막히지 않게 나중에 적용 -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
+<script src="/shared/device.js?v=1208r"></script>
+<link rel="stylesheet" href="/shared/base.css?v=1208r">
+<link rel="stylesheet" href="worker.css?v=1217h">
+</head>
+<body class="booting">
+<div class="night-bg" id="night-bg"><canvas id="night3d" aria-hidden="true"></canvas></div>
+<!-- 첫 화면: 3D 밤거리 + 서비스 소개 + 로그인 -->
+<section class="landing" id="landing" hidden>
+  <header class="land-top">
+    <div class="brand"><div class="logo">路</div><b>집으로</b></div>
+    <div class="land-chips"><span class="chip-pill">🌙 <b id="land-clock">--:--</b></span><span class="chip-pill" id="land-runs"></span></div>
+  </header>
+  <div class="ext-bar" id="ext-bar" hidden>카카오톡 안에서 열려 있어요. 입력이 잘 안 보이면 <button type="button" id="ext-open">기본 브라우저로 열기</button></div>
+  <form class="land-card" id="land-form" autocomplete="on">
+    <p class="k">동대문 새벽 퇴근길 귀가</p>
+    <h1>새벽 퇴근길,<br><em>집으로</em> 같이 가요</h1>
+    <ul class="what">
+      <li><i>🚌</i><span><b>버스가 되면 버스로</b> 퇴근 시각과 목적지만 넣으면 탈 심야버스와 나설 시각을 알려 드려요</span></li>
+      <li><i>🚐</i><span><b>끊기거나 오래 기다리면 합승 셔틀</b> 같은 방향 사람끼리 9인승으로 목적지 가까운 정류소까지</span></li>
+      <li><i>🧾</i><span><b>요금은 거리만큼</b> 같은 길 택시보다 훨씬 싸게, 출발 20분 전에 탑승 확정</span></li>
+    </ul>
+    <div id="land-guest">
+      <button type="button" class="btn btn-primary btn-block" id="guest-btn">로그인 없이 바로 체험하기 →</button>
+      <p class="land-or"><span>또는 내 번호로 시작하기</span></p>
+    </div>
+    <div id="land-kakao"></div>
+    <label>이름 <small>(처음 한 번만)</small></label><input name="name" placeholder="예: 김동대" autocomplete="nickname">
+    <div class="row2"><div><label>휴대폰 번호</label><input name="phone" inputmode="numeric" placeholder="010-0000-0000" autocomplete="tel" required></div>
+      <div><label>PIN 4자리</label><input name="pin" type="password" inputmode="numeric" maxlength="4" placeholder="••••" autocomplete="current-password" required></div></div>
+    <p class="err" id="land-err"></p>
+    <button class="btn btn-primary btn-block btn-quiet">집으로 시작하기 →</button>
+    <p class="note">처음이면 이 번호와 PIN으로 바로 가입돼요. 예약해 두고 타지 않는 일을 막으려고 신청·탑승·취소를 한 사람 기준으로 기록해요.</p>
+  </form>
+</section>
+<div class="boot" id="boot" aria-live="polite"><div class="logo">路</div><p>집으로 불러오는 중…</p></div>
+<script>
+/* 로그인 전이면 신청 화면을 그리기 전에 로그인 화면부터 (앱 안 브라우저에서 신청 화면이 먼저 보였다가 바뀌던 문제) */
+(function () {
+  var t = ""; try { t = localStorage.getItem("jb_user_token") || ""; } catch (e) {}
+  var d = new Date(), p2 = function (n) { return (n < 10 ? "0" : "") + n; };
+  document.getElementById("land-clock").textContent = d.getFullYear() + "." + (d.getMonth() + 1) + "." + d.getDate() + "(" + "일월화수목금토"[d.getDay()] + ") " + p2(d.getHours()) + ":" + p2(d.getMinutes());
+  if (window.JBDevice && JBDevice.kakao) { var eb = document.getElementById("ext-bar"); eb.hidden = false; document.getElementById("ext-open").onclick = JBDevice.openExternal; }
+  /* 체험 버튼은 처음부터 보이고(서버 응답을 기다리지 않음), 서버가 체험을 꺼 둔 것을 지난번에 확인했을 때만 숨김.
+     화면 스크립트가 아직 안 온 사이에 누르면 기억해 뒀다가 준비되는 대로 이어서 처리 */
+  var off = false; try { off = localStorage.getItem("jb_open_demo") === "0"; } catch (e) {}
+  var gb = document.getElementById("guest-btn");
+  if (off) { document.getElementById("land-guest").hidden = true; var sb = document.querySelector("#land-form > button.btn-primary"); if (sb) sb.classList.remove("btn-quiet"); }
+  gb.onclick = function () { if (!window.__jbGuestReady) { window.__jbGuestWanted = true; gb.dataset.label = gb.dataset.label || gb.textContent; gb.textContent = "불러오는 중이에요…"; } };
+  if (!t && !/login=/.test(location.hash)) { document.getElementById("landing").hidden = false; document.body.classList.add("landing-on"); document.body.classList.remove("booting"); }
+})();
+</script>
+<div class="phone" id="app">
+
+  <!-- 화면 1-1 조건 입력 -->
+  <section class="screen" id="s-home">
+    <div class="scroll">
+      <header class="top">
+        <div class="brand"><div class="logo">路</div><b>집으로</b></div>
+        <div class="top-chips">
+          <span class="chip-pill" id="clock-chip"><span class="ce">🌙</span><b id="clock-now">--:--</b></span>
+          <button type="button" class="chip-pill" id="me-chip"><span class="ce">🙂</span><b>로그인</b></button>
+        </div>
+      </header>
+      <div class="hello">
+        <h1 id="hello-h">오늘도 수고했어요</h1>
+        <p class="muted">버스가 되면 버스로, 끊기거나 오래 기다리면 같은 방향 합승 셔틀로 이어 드려요</p>
+        <div class="runs" id="runs"></div>
+        <button type="button" class="mine-link" id="mine-link" data-go="mine" hidden>📋 내 신청 내역 ›</button>
+      </div>
+      <div class="home-sheet">
+      <div id="my-banner"></div>
+      <div class="home-cols"><div class="col-a">
+      <div class="home-map-card card">
+        <div class="home-map" id="home-map"></div>
+        <p class="home-map-cap" id="home-map-cap"></p>
+      </div>
+      <button class="ai-bar" id="open-chat">
+        <span class="spark">✦</span><span class="ai-q">“01:40 퇴근, 왕십리 가요”</span>
+        <span class="mic">🎙</span>
+      </button>
+      <p class="hint">말하거나 채팅으로 적으면 AI 귀가비서가 아래 조건을 채워드려요</p>
+      <div class="gap"></div>
+
+      <h2 class="sec">어디서 퇴근하세요?</h2>
+      <div class="search-box"><span class="ic">⌕</span><input id="wp-q" type="search" autocomplete="off" placeholder="근무지·건물 검색 (예: 평화시장, 두타몰)"><button type="button" class="gps-btn" id="gps">⌖ 현재 위치</button></div>
+      <div class="results" id="wp-results" hidden></div>
+      <p class="gps-msg" id="gps-msg" hidden></p>
+      <div class="origin-card" id="origin-card"></div>
+      <div class="chips" id="wp-list"></div>
+
+      <h2 class="sec">어디로 가세요?</h2>
+      <div class="search-box"><span class="ic">⌕</span><input id="dest-q" type="search" autocomplete="off" placeholder="집·동네 검색 (예: 왕십리역, 신설동)"></div>
+      <div class="results" id="dest-results" hidden></div>
+      <div class="bus-pick" id="dest-hint" hidden></div>
+
+      </div><div class="col-b">
+      <h2 class="sec">퇴근 예정 시각 <small class="muted" id="hours-hint"></small></h2>
+      <div class="seg" id="time-list"></div>
+      <div class="custom-time"><label>다른 시각 <input type="time" id="time-custom"></label></div>
+      </div></div>
+      <p class="view-switch"><button type="button" class="link" id="view-switch"></button></p>
+      </div>
+      <div style="height:96px"></div>
+    </div>
+    <div class="bottom"><button class="btn btn-primary btn-block" id="find">귀가편 찾기 →</button></div>
+  </section>
+
+  <!-- 화면 1-2 AI 귀가비서 -->
+  <section class="screen hidden" id="s-chat">
+    <header class="chat-head">
+      <button class="back" data-go="home">‹</button>
+      <div class="ai-ico">✦</div>
+      <div><b>AI 귀가비서</b><div class="muted small">집으로 · <span id="engine-parser">귀가 도우미</span></div></div>
+    </header>
+    <div class="chat" id="chat"></div>
+    <div class="quick" id="quick"></div>
+    <div class="voice-panel" id="voice-panel" hidden aria-live="polite">
+      <div class="vp-top"><span class="vp-dot"></span><b>듣고 있어요</b><span class="vp-sub">퇴근 시각, 근무지, 가실 곳을 말씀해 주세요</span></div>
+      <div class="vp-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <p class="vp-text" id="vp-text">…</p>
+      <div class="vp-btns"><button type="button" class="btn btn-line btn-sm" id="vp-cancel">취소</button><button type="button" class="btn btn-primary btn-sm" id="vp-done">다 말했어요</button></div>
+    </div>
+    <form class="chat-input" id="chat-form">
+      <button type="button" class="mic-btn" id="mic" aria-label="음성으로 입력" title="음성으로 입력"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      <input id="chat-text" placeholder="메시지를 입력하세요" autocomplete="off">
+      <button type="submit" class="send-btn" aria-label="보내기">↑</button>
+    </form>
+  </section>
+
+  <!-- 화면 2 귀가 진단·신청 -->
+  <section class="screen hidden" id="s-diag">
+    <div class="map" id="diag-map"></div>
+    <div class="float-head">
+      <button class="back" data-go="home">‹</button>
+      <b id="diag-title"></b>
+      <span class="green-t" id="diag-time"></span>
+    </div>
+    <div class="sheet">
+      <div class="grab"></div>
+      <h1 class="sheet-h">귀가 경로 진단</h1>
+      <p class="muted" id="diag-sub"></p>
+      <div class="out-area" id="diag-out" hidden></div>
+      <div class="warn" id="diag-warn"></div>
+      <div class="tabs" id="opt-tabs"></div>
+      <div class="drop-card" id="drop-card" hidden></div>
+      <div class="legs" id="diag-legs"></div>
+      <p class="center muted small" id="diag-note"></p>
+      <button class="btn btn-primary btn-block" id="apply">합승 셔틀 신청</button>
+    </div>
+  </section>
+
+  <!-- 내 신청 내역 -->
+  <section class="screen hidden" id="s-mine">
+    <div class="scroll">
+      <header class="mine-head"><button class="back" data-go="home">‹</button><b>내 신청 내역</b></header>
+      <div class="mine-body"><div id="mine-rec"></div><div id="mine-list"></div></div>
+    </div>
+  </section>
+
+  <!-- 화면 5 배정된 귀가편 -->
+  <section class="screen hidden" id="s-ride">
+    <div class="map" id="ride-map"></div>
+    <div class="float-head compact"><button class="back" data-go="home">‹</button></div>
+    <div class="sheet" id="ride-sheet"></div>
+  </section>
+</div>
+
+<script src="/vendor/leaflet/leaflet.js"></script>
+<script src="/config.js"></script>
+<script src="/shared/api.js?v=1217a"></script>
+<script src="/shared/map.js?v=1217a"></script>
+<script src="push.js?v=1216e"></script>
+<script src="worker.js?v=1217g"></script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module" src="scene3d.js?v=1208r"></script>
+</body>
+</html>

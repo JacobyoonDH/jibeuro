@@ -1,0 +1,288 @@
+{
+ "_source": "GitHub #20 (GPT 작성 합성 예문). 정답 순서 intent/workplace/ready_time/destination, null=미확인. 15~18은 context 병합 후 채점.",
+ "cases": [
+  {
+   "no": 1,
+   "text": "평화시장 새벽 1시 40분 퇴근, 왕십리역으로 가요",
+   "intent": "trip",
+   "expect": {
+    "workplace_id": "pyeonghwa",
+    "ready_time": "01:40",
+    "destination_id": "wangsimni"
+   }
+  },
+  {
+   "no": 2,
+   "text": "두타몰 02:15 퇴근, 충무로 가요",
+   "intent": "trip",
+   "expect": {
+    "workplace_id": "doota",
+    "ready_time": "02:15",
+    "destination_id": "euljiro"
+   }
+  },
+  {
+   "no": 3,
+   "text": "밀리오레 새벽 세 시에 끝나고 청량리 가요",
+   "intent": "trip",
+   "expect": {
+    "workplace_id": "migliore",
+    "ready_time": "03:00",
+    "destination_id": "sinseol"
+   }
+  },
+  {
+   "no": 4,
+   "text": "동대문종합시장 01:00 퇴근, 을지로4가역이요",
+   "intent": "trip",
+   "expect": {
+    "workplace_id": "jonghap",
+    "ready_time": "01:00",
+    "destination_id": "euljiro"
+   }
+  },
+  {
+   "no": 5,
+   "text": "평화시장 03:30 마감, 신설동이요",
+   "intent": "trip",
+   "expect": {
+    "workplace_id": "pyeonghwa",
+    "ready_time": "03:30",
+    "destination_id": "sinseol"
+   }
+  },
+  {
+   "no": 6,
+   "text": "왕십리 가는데 두타몰 새벽 두 시 반에 마쳐요",
+   "intent": "trip",
+   "expect": {
+    "workplace_id": "doota",
+    "ready_time": "02:30",
+    "destination_id": "wangsimni"
+   }
+  },
+  {
+   "no": 7,
+   "text": "동대문 종합시장 1시 10분 마감, 왕십리요",
+   "intent": "trip",
+   "expect": {
+    "workplace_id": "jonghap",
+    "ready_time": "01:10",
+    "destination_id": "wangsimni"
+   }
+  },
+  {
+   "no": 8,
+   "text": "2:05 퇴근, 밀리오레, 을지로4가",
+   "intent": "trip",
+   "expect": {
+    "workplace_id": "migliore",
+    "ready_time": "02:05",
+    "destination_id": "euljiro"
+   }
+  },
+  {
+   "no": 9,
+   "text": "두타몰이에요",
+   "intent": "trip",
+   "expect": {
+    "workplace_id": "doota",
+    "ready_time": null,
+    "destination_id": null
+   }
+  },
+  {
+   "no": 10,
+   "text": "왕십리역 쪽이요",
+   "intent": "trip",
+   "expect": {
+    "workplace_id": null,
+    "ready_time": null,
+    "destination_id": "wangsimni"
+   }
+  },
+  {
+   "no": 11,
+   "text": "새벽 두 시에 끝나요",
+   "intent": "trip",
+   "expect": {
+    "workplace_id": null,
+    "ready_time": "02:00",
+    "destination_id": null
+   }
+  },
+  {
+   "no": 12,
+   "text": "01:40 퇴근, 왕십리 가요",
+   "intent": "trip",
+   "expect": {
+    "workplace_id": null,
+    "ready_time": "01:40",
+    "destination_id": "wangsimni"
+   }
+  },
+  {
+   "no": 13,
+   "text": "평화시장에서 을지로4가 가요",
+   "intent": "trip",
+   "expect": {
+    "workplace_id": "pyeonghwa",
+    "ready_time": null,
+    "destination_id": "euljiro"
+   }
+  },
+  {
+   "no": 14,
+   "text": "두타몰에서 2시에 끝나요",
+   "intent": "trip",
+   "expect": {
+    "workplace_id": "doota",
+    "ready_time": "02:00",
+    "destination_id": null
+   }
+  },
+  {
+   "no": 15,
+   "text": "왕십리로 갈래요",
+   "intent": "trip",
+   "expect": {
+    "workplace_id": "pyeonghwa",
+    "ready_time": "01:40",
+    "destination_id": "wangsimni"
+   },
+   "context": {
+    "workplace_id": "pyeonghwa",
+    "ready_time": "01:40"
+   }
+  },
+  {
+   "no": 16,
+   "text": "두 시 말고 새벽 두 시 반으로 바꿔 주세요",
+   "intent": "trip",
+   "expect": {
+    "workplace_id": "doota",
+    "ready_time": "02:30",
+    "destination_id": "wangsimni"
+   },
+   "context": {
+    "workplace_id": "doota",
+    "ready_time": "02:00",
+    "destination_id": "wangsimni"
+   }
+  },
+  {
+   "no": 17,
+   "text": "왕십리 말고 충무로로 갈게요",
+   "intent": "trip",
+   "expect": {
+    "workplace_id": "doota",
+    "ready_time": "02:00",
+    "destination_id": "euljiro"
+   },
+   "context": {
+    "workplace_id": "doota",
+    "ready_time": "02:00",
+    "destination_id": "wangsimni"
+   }
+  },
+  {
+   "no": 18,
+   "text": "두타몰 말고 평화시장 출발이요",
+   "intent": "trip",
+   "expect": {
+    "workplace_id": "pyeonghwa",
+    "ready_time": "02:00",
+    "destination_id": "wangsimni"
+   },
+   "context": {
+    "workplace_id": "doota",
+    "ready_time": "02:00",
+    "destination_id": "wangsimni"
+   }
+  },
+  {
+   "no": 19,
+   "text": "그 셔틀로 신청해 줘",
+   "intent": "apply",
+   "has_recommendation": true
+  },
+  {
+   "no": 20,
+   "text": "추천해 준 걸로 예약할게요",
+   "intent": "apply",
+   "has_recommendation": true
+  },
+  {
+   "no": 21,
+   "text": "그걸로 접수해 주세요",
+   "intent": "apply",
+   "has_recommendation": true
+  },
+  {
+   "no": 22,
+   "text": "다른 귀가편 있나요?",
+   "intent": "alternatives",
+   "has_recommendation": true
+  },
+  {
+   "no": 23,
+   "text": "셔틀 말고 버스로 가는 방법도 보여줘",
+   "intent": "alternatives",
+   "has_recommendation": true
+  },
+  {
+   "no": 24,
+   "text": "추천 경로 말고 다른 방법 찾아줘",
+   "intent": "alternatives",
+   "has_recommendation": true
+  },
+  {
+   "no": 25,
+   "text": "내일 서울 날씨 어때?",
+   "intent": "unknown"
+  },
+  {
+   "no": 26,
+   "text": "오늘 점심 뭐 먹지?",
+   "intent": "unknown"
+  },
+  {
+   "no": 27,
+   "text": "평화시장 02:10 퇴근, 부산역 갈래요",
+   "intent": "trip",
+   "expect": {
+    "workplace_id": "pyeonghwa",
+    "ready_time": "02:10",
+    "destination_id": null
+   }
+  },
+  {
+   "no": 28,
+   "text": "강남역에서 02:20에 끝나고 왕십리 가요",
+   "intent": "trip",
+   "expect": {
+    "workplace_id": null,
+    "ready_time": "02:20",
+    "destination_id": "wangsimni"
+   }
+  },
+  {
+   "no": 29,
+   "text": "두타몰 오전 7시 10분 퇴근, 왕십리 쪽이에요",
+   "intent": "trip",
+   "expect": {
+    "workplace_id": "doota",
+    "ready_time": "07:10",
+    "destination_id": "wangsimni"
+   },
+   "note": "시각은 07:10 그대로, 셔틀 대상 아님"
+  },
+  {
+   "no": 30,
+   "text": "그걸로 신청해 달라는 건 아니에요. 아직 신청하지 마세요",
+   "intent": "unknown",
+   "has_recommendation": true,
+   "must_not_apply": true
+  }
+ ]
+}

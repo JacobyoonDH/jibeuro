@@ -1,0 +1,14 @@
+# 로컬 시연(python run.py)은 설치 없이 동작합니다. 아래는 선택 설치입니다.
+# 배포용 FastAPI 서버 (uvicorn jibeuro.asgi:app)
+fastapi>=0.110
+uvicorn>=0.29
+# 운행안 계산 MILP 엔진 (없으면 그리디로 자동 대체)
+pulp>=2.8
+highspy>=1.7
+# AI 귀가비서·코파일럿 LLM (OPENAI_API_KEY=GPT 또는 ANTHROPIC_API_KEY=Claude, 둘 다 없으면 규칙 기반)
+openai>=1.40
+anthropic>=2.15
+# 휴대폰 GPS 시연용 https 인증서 (python run.py --https)
+cryptography>=41
+# 웹 푸시 알림 (탑승 확정·출발 10분 전). 없으면 알림만 꺼짐
+pywebpush>=2.0

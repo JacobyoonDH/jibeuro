@@ -1,0 +1,49 @@
+# 서울 올빼미버스 14개 노선 '모든 정류장' 첫차·막차(OA-15334)를 하루 한도(1,000건) 안에서 나눠 받아 채웁니다.
+# 매일 00:40(한국 시각, 한도 초기화 직후) 자동 실행 → 이미 받은 정류장은 건너뜀 → 결과를 main 에 바로 반영(Render 자동 배포).
+# 다 받으면 data/raw/firstlast_progress.json 의 complete 가 true 가 되고, 이후 실행은 호출 없이 끝납니다.
+# 키: Repository secrets 의 DATA_GO_KR_KEY (값은 로그에 *** 로 가려짐)
+name: timetable
+# 2026-12-16: 모든 정류장을 다 받았고(complete), 본선(12/18~19) 제출 뒤에는 배포가 바뀌면 안 되므로 자동 실행은 끔. 필요하면 수동 실행.
+on:
+  workflow_dispatch:
+    inputs:
+      max_calls:
+        description: "이번 실행 최대 호출 수"
+        default: "900"
+permissions:
+  contents: write
+concurrency: timetable
+jobs:
+  fill:
+    runs-on: ubuntu-latest
+    env:
+      DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 다 받았으면 건너뜀
+        id: chk
+        run: |
+          if [ -f data/raw/firstlast_progress.json ] && grep -q '"complete": true' data/raw/firstlast_progress.json; then
+            echo "done=1" >> "$GITHUB_OUTPUT"; echo "이미 모두 받음"; fi
+      - name: 첫차·막차 이어 받기
+        if: steps.chk.outputs.done != '1'
+        run: python tools/collect/collect_transit_api.py firstlast_fill --max-calls "${{ inputs.max_calls || '900' }}"
+      - name: 키 유출 검사 + 전체 테스트
+        if: steps.chk.outputs.done != '1'
+        run: |
+          pip install -q pulp highspy
+          python -m unittest discover -s tests
+      - name: main 에 반영
+        if: steps.chk.outputs.done != '1'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/raw/firstlast.csv data/raw/firstlast_failed.csv data/raw/firstlast_progress.json
+          if git diff --cached --quiet; then echo "바뀐 데이터 없음"; exit 0; fi
+          git commit -m "데이터: 올빼미버스 첫차·막차 이어 받기 ($(python -c "import json;p=json.load(open('data/raw/firstlast_progress.json'));print(f\"{p['done']}/{p['total']}\")"))"
+          git pull --rebase -q origin main
+          git push origin HEAD:main
+          cat data/raw/firstlast_progress.json >> "$GITHUB_STEP_SUMMARY"

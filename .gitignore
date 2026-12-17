@@ -1,0 +1,11 @@
+__pycache__/
+data/runtime/
+config.local.json
+engines.json
+.env
+*.bak
+data/cache/
+shots/
+srv.log
+*.log
+/shots/

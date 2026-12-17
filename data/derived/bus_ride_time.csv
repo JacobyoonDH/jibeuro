@@ -1,0 +1,14 @@
+destination_id,route,hour,mean_min,p90_min,n_days
+wangsimni,N62,01,11.71,12.79,28
+wangsimni,N62,02,11.14,12.32,28
+wangsimni,N62,03,10.85,11.56,28
+wangsimni,N62,04,11.20,11.82,28
+euljiro,N30,00,2.31,2.58,28
+euljiro,N30,01,2.31,2.79,28
+euljiro,N30,02,2.24,2.63,28
+euljiro,N30,03,2.30,2.92,28
+euljiro,N30,04,2.26,2.79,28
+sinseol,N26,01,10.10,10.90,28
+sinseol,N26,02,10.36,10.89,28
+sinseol,N26,03,10.58,11.69,28
+sinseol,N26,04,10.53,11.62,28

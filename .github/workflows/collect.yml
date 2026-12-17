@@ -1,0 +1,136 @@
+# 인증키가 필요한 Open API 수집을 GitHub 에서 실행합니다.
+# 키는 저장소 Settings → Secrets and variables → Actions 의 Repository secrets 에만 둡니다
+#   SEOUL_API_KEY  (서울 열린데이터광장 일반 인증키)  → OA-12913 시간대별 승차
+#   DATA_GO_KR_KEY (공공데이터포털 일반 인증키)        → OA-15334 심야버스 첫차·막차, 노선정보조회 노선 모양(routepath)
+# 시크릿 값은 GitHub 이 로그에서 자동으로 *** 로 가립니다. 수집 결과는 actions/collect-<번호> 브랜치로 올라가고,
+# 확인한 뒤 PR 로 main 에 합칩니다.
+name: collect
+on:
+  workflow_dispatch:
+    inputs:
+      dataset:
+        description: "무엇을 받을지 (all | boardings | firstlast | firstlast_all | hourly24 | daily | arrival | city | city_monthly | routepath | firefly | arrival_check | live_check | live_qa)"
+        default: all
+      month:
+        description: "boardings 조회 월 YYYYMM"
+        default: "202610"
+      from:
+        description: "hourly24: YYYYMM / daily: YYYYMMDD 시작"
+        default: ""
+      to:
+        description: "hourly24: YYYYMM / daily: YYYYMMDD 끝"
+        default: ""
+permissions:
+  contents: write
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    env:
+      SEOUL_API_KEY: ${{ secrets.SEOUL_API_KEY }}
+      DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 시크릿 확인 (값은 출력하지 않음)
+        run: |
+          echo "SEOUL_API_KEY: $([ -n "$SEOUL_API_KEY" ] && echo 있음 || echo 없음)"
+          echo "DATA_GO_KR_KEY: $([ -n "$DATA_GO_KR_KEY" ] && echo 있음 || echo 없음)"
+      - name: OA-12913 시간대별 승차
+        if: inputs.dataset == 'all' || inputs.dataset == 'boardings'
+        continue-on-error: true
+        run: python tools/collect/collect_transit_api.py boardings --month "${{ inputs.month }}"
+      - name: OA-15334 심야버스 첫차·막차
+        if: inputs.dataset == 'all' || inputs.dataset == 'firstlast'
+        continue-on-error: true
+        run: python tools/collect/collect_transit_api.py firstlast
+      - name: OA-15334 심야버스 첫차·막차 (서울 올빼미버스 전 노선)
+        if: inputs.dataset == 'firstlast_all'
+        continue-on-error: true
+        run: python tools/collect/collect_transit_api.py firstlast_all --every 4
+      - name: OA-12913 24시간 월별 (동대문 20개 정류소)
+        if: inputs.dataset == 'hourly24'
+        continue-on-error: true
+        run: python tools/collect/collect_night_full.py hourly --from "${{ inputs.from }}" --to "${{ inputs.to }}"
+      - name: OA-12912 일별 승하차 (동대문 20개 정류소)
+        if: inputs.dataset == 'daily'
+        continue-on-error: true
+        run: python tools/collect/collect_night_full.py daily --from "${{ inputs.from }}" --to "${{ inputs.to }}"
+      - name: OA-12913 서울 전체 정류소 00~04시 (대상지 비교)
+        if: inputs.dataset == 'city'
+        continue-on-error: true
+        run: python tools/collect/collect_city_night.py --from "${{ inputs.from }}" --to "${{ inputs.to }}"
+      - name: OA-12913 서울 전체 정류소 00~04시 월별 (수요 모형 학습)
+        if: inputs.dataset == 'city_monthly'
+        continue-on-error: true
+        run: python tools/collect/collect_city_night.py --from "${{ inputs.from }}" --to "${{ inputs.to }}" --monthly
+      - name: OA-1091 실시간 도착정보 호출 확인 (저장 안 함)
+        if: inputs.dataset == 'arrival'
+        continue-on-error: true
+        run: python tools/collect/check_arrival.py
+      - name: 서울시 노선정보조회 심야버스 노선 모양
+        if: inputs.dataset == 'routepath'
+        continue-on-error: true
+        run: |
+          python tools/collect/collect_route_path.py
+          python tools/build_bus_paths.py
+      - name: 서울시 노선정보조회 반딧불이버스 정류소·첫막차
+        if: inputs.dataset == 'firefly'
+        continue-on-error: true
+        run: python tools/collect/collect_firefly.py
+      - name: 당일 도착 정보(OA-1091) 연결 확인
+        if: inputs.dataset == 'arrival_check'
+        continue-on-error: true
+        run: python tools/collect/check_arrival.py
+      - name: 배포된 서버가 최신 버전인지 확인
+        if: inputs.dataset == 'live_check'
+        continue-on-error: true
+        run: |
+          BASE=https://jibeuro-api.onrender.com
+          for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+            v=$(curl -s --max-time 90 "$BASE/worker/" | grep -o 'worker.js?v=[0-9a-z]*' | head -1)
+            echo "$(date -u +%H:%M:%S) $v"
+            if [ "$v" = "$(grep -o 'worker.js?v=[0-9a-z]*' web/worker/index.html | head -1)" ]; then break; fi
+            sleep 45
+          done
+          echo "health=$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 $BASE/api/health)"
+          echo "fitHeader=$(curl -s --max-time 60 $BASE/worker/worker.js | grep -c 'function fitHeader')"
+          echo "arrival_route=$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 $BASE/api/admin/arrival-check)"
+          echo "split=$(curl -s --max-time 60 $BASE/console/console.js | grep -c 'function splitLine')"
+          echo "open_demo=$(curl -s --max-time 30 $BASE/api/meta | python3 -c "import json,sys; print(json.load(sys.stdin).get('open_demo'))")"
+          echo "guest=$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 -X POST -H 'Content-Type: application/json' -d '{}' $BASE/api/auth/guest)"
+          echo "console_first=$(curl -s -o /dev/null -w '%{http_code}' --max-time 90 -H 'X-Console-Session: check-a' $BASE/api/admin/published)"
+          echo "console_second=$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 -H 'X-Console-Session: check-b' $BASE/api/admin/published)"
+          echo "reset_without_password=$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 -X POST -H 'X-Console-Session: check-a' -H 'Content-Type: application/json' -d '{}' $BASE/api/admin/clock)"
+          curl -s -o /dev/null --max-time 30 -X POST -d '{"sid":"check-a"}' $BASE/api/admin/seat/release
+          echo "--- AI 귀가비서 (실제 서버 응답)"
+          ask() { curl -s --max-time 60 -H 'Content-Type: application/json' -d "$1" $BASE/api/assistant | python3 -c "import json,sys; r=json.load(sys.stdin); p=r['parse']; c=r['context']; print('intent=',p['intent'],'| place=',p.get('place'),'| ctx.place=',(c.get('place') or {}).get('name'),'| ask=',(c.get('place_ask') or {}).get('name'),'| diag=',bool(r.get('diagnosis')),'| reply=',p['reply'][:160])"; }
+          ask '{"text":"요금은 얼마예요?","context":{}}'
+          ask '{"text":"안암역6번출구까지 가려하는데 어떻게 갈수있어?","context":{}}'
+          ask '{"text":"고려대학교 정문으로 가고 싶어요","context":{}}'
+          ask '{"text":"두타몰에서 2시에 끝나고 안암역 6번출구로 가요","context":{}}'
+          curl -s --max-time 30 $BASE/api/meta | python3 -c "import json,sys; m=json.load(sys.stdin); print('engines=', json.dumps(m.get('engines'), ensure_ascii=False)[:300])" || true
+      - name: 실서버 자체 QA (신청·콘솔·귀가비서)
+        if: inputs.dataset == 'live_qa'
+        continue-on-error: true
+        run: python tools/qa/live_qa.py https://jibeuro-api.onrender.com
+
+      - name: 기준 정보 반영 미리보기 (파일은 안 바꿈)
+        run: python tools/build_reference.py || true
+      - name: 키 유출 검사 + 전체 테스트
+        run: |
+          pip install -q pulp highspy
+          python -m unittest discover -s tests
+      - name: 결과를 브랜치로 올리기
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/raw data/derived/bus_paths.json
+          if git diff --cached --quiet; then echo "바뀐 데이터 없음"; exit 0; fi
+          git diff --cached --stat
+          BR="actions/collect-${{ github.run_number }}"
+          git switch -c "$BR"
+          git commit -m "API 수집 결과 (run ${{ github.run_number }}, ${{ inputs.dataset }} ${{ inputs.month }}${{ inputs.from }}~${{ inputs.to }})"
+          git push origin "$BR"
+          echo "올린 브랜치: $BR" >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,8 @@
+{
+  "_comment": "이 파일을 engines.json 으로 복사하고, 바꿀 엔진만 남기세요. 값은 '모듈경로:클래스이름'.",
+  "parser": "jibeuro.engines.stub_parser:RuleIntentParser",
+  "diagnoser": "jibeuro.engines.stub_diagnoser:TimetableDiagnoser",
+  "demand": "jibeuro.engines.stub_demand:SyntheticDemand",
+  "optimizer": "examples.my_optimizer_template:MyOptimizer",
+  "copilot": "jibeuro.engines.stub_copilot:TemplateCopilot"
+}
