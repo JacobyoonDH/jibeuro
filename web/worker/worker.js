@@ -913,12 +913,16 @@ function openRecurring(rc) {
   const times = S.meta.service.time_presets;
   const bg = modal(`<div class="login-card rec-modal"><p class="k">정기 신청</p><h2>매주 같은 날 자동으로 신청해요</h2>
     <p class="muted small">${esc(wpById(src.workplace_id).name)} → ${esc(src.place?.name || destById(src.destination_id).stop_name || destById(src.destination_id).name)}${rc ? "" : lastApp ? " (최근 신청 조건)" : " (지금 고른 조건)"}</p>
-    <label class="lb">요일</label><div class="days">${"월화수목금토일".split("").map((d, i) => `<button type="button" data-d="${i}" class="${days.has(i) ? "on" : ""}">${d}</button>`).join("")}</div>
+    <label class="lb">요일</label><div class="days sets"><button type="button" data-set="0,1,2,3,4">평일</button><button type="button" data-set="5,6">주말</button><button type="button" data-set="0,1,2,3,4,5,6">매일</button><button type="button" data-set="">지우기</button></div><div class="days">${"월화수목금토일".split("").map((d, i) => `<button type="button" data-d="${i}" class="${days.has(i) ? "on" : ""}">${d}</button>`).join("")}</div>
     <label class="lb">퇴근 시각</label><div class="days times">${times.map((t) => `<button type="button" data-t="${t}" class="${t === src.ready_time ? "on" : ""}">${t}</button>`).join("")}</div>
     <p class="note">고른 요일 밤마다 첫 접속 때 자동으로 신청되고, 신청 내역에 '정기'로 표시돼요. 그날 사정이 생기면 평소처럼 취소하면 되고, 취소·노쇼 규칙은 같아요.</p>
     <div class="btns">${rc ? `<button class="btn btn-line" data-x="off">정기 신청 끄기</button>` : `<button class="btn btn-line" data-x="close">닫기</button>`}<button class="btn btn-primary" data-x="save">저장</button></div></div>`);
   let t = src.ready_time;
   bg.querySelectorAll("[data-d]").forEach((b) => b.onclick = () => { const d = +b.dataset.d; days.has(d) ? days.delete(d) : days.add(d); b.classList.toggle("on"); });
+  bg.querySelectorAll("[data-set]").forEach((b) => b.onclick = () => {   // 평일·주말·매일을 한 번에 고름
+    days.clear(); b.dataset.set.split(",").filter(Boolean).forEach((d) => days.add(+d));
+    bg.querySelectorAll("[data-d]").forEach((x) => x.classList.toggle("on", days.has(+x.dataset.d)));
+  });
   bg.querySelectorAll("[data-t]").forEach((b) => b.onclick = () => { t = b.dataset.t; bg.querySelectorAll("[data-t]").forEach((x) => x.classList.toggle("on", x === b)); });
   const close = bg.querySelector("[data-x=close]"); if (close) close.onclick = () => bg.remove();
   const off = bg.querySelector("[data-x=off]");
@@ -1040,10 +1044,10 @@ $("#runs").addEventListener("click", (e) => {
   if (b.classList.contains("past")) { toast(`${r} 출발 셔틀은 신청이 마감됐어요 (마감 ${addMin(r, -dl)})`); return; }
   toast(`${r} 출발 셔틀 · 신청 마감 ${addMin(r, -dl)} · ${addMin(r, -40)}~${addMin(r, -5)} 퇴근이면 이 차를 타요`);
 });
-/* 버스로 갈게요: 카카오맵 대중교통 길찾기(내 위치 → 목적지) */
+/* 버스로 갈게요: 카카오맵 길찾기. 출발지는 화면에서 본 경로와 같은 곳(고른 출발지, 없으면 근무지)으로 넘김 */
 function openKakaoDirections(mode = "traffic") {
   const dg = S.diag || {}, q = dg.query || {}, wp = wpById(q.workplace_id), dest = destById(q.destination_id);
-  const from = S.here ? { name: "내 위치", coord: S.here } : dg.origin || { name: wp.name, coord: wp.coord };
+  const from = dg.origin || { name: wp.name, coord: wp.coord };
   const to = dg.place || { name: dest.stop_name || dest.name, coord: dest.coord };
   const pt = (p) => `${encodeURIComponent(p.name.replace(/[,/]/g, " "))},${p.coord[0]},${p.coord[1]}`;
   const url = `https://map.kakao.com/link/by/${mode}/${pt(from)}/${pt(to)}`;

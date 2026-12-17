@@ -438,6 +438,9 @@ html.pc .mine-head { max-width: 680px; margin: 0 auto; }
 .rec-modal .lb { display: block; font-size: 13px; font-weight: 800; color: var(--ink2); margin: 12px 0 6px; }
 .rec-modal .days { display: flex; flex-wrap: wrap; gap: 6px; }
 .rec-modal .days button { min-width: 40px; height: 40px; padding: 0 10px; border-radius: 12px; border: 1.5px solid var(--line); background: #fff; font: inherit; font-weight: 800; color: var(--ink2); cursor: pointer; }
+.rec-modal .days.sets { margin-bottom: 8px; }
+.rec-modal .days:not(.sets):not(.times) button { flex: 1; min-width: 0; padding: 0; }
+.rec-modal .days.sets button { height: 32px; min-width: 0; padding: 0 12px; border-radius: 16px; font-size: 13px; background: var(--bg, #F4F5F7); border-color: transparent; }
 .rec-modal .days button.on { background: var(--coral); border-color: var(--coral); color: #fff; }
 
 /* 시작: 서버 정보·로그인 확인 전에는 신청 화면을 보이지 않음 */
