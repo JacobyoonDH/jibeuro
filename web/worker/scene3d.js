@@ -17,7 +17,7 @@ function start() {
   const tall = innerWidth / innerHeight < 0.9;
   const src = tall ? "media/night-river" : "media/night-river-wide";
   const pos = tall ? "50% 0%" : "100% 45%";                 // 세로: 스카이라인이 위에 오게, 가로: 왼쪽 카드에 가리지 않게 오른쪽 기준
-  host.style.background = `#070A16 url("${src}.jpg?v=1217m") ${pos} / cover no-repeat`;
+  host.style.background = `#070A16 url("${src}.jpg?v=1217s") ${pos} / cover no-repeat`;
   if (matchMedia("(prefers-reduced-motion: reduce)").matches || (navigator.connection && navigator.connection.saveData) || document.documentElement.classList.contains("inapp")) return;   // 앱 안 브라우저는 영상이 입력칸을 덮는 경우가 있어 정지 그림만
   const play = () => idle(() => {
     const v = document.createElement("video");
@@ -26,7 +26,7 @@ function start() {
     v.setAttribute("aria-hidden", "true"); v.tabIndex = -1;
     v.style.cssText = `position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:${pos};opacity:0;transition:opacity .8s;pointer-events:none`;
     v.addEventListener("playing", () => { v.style.opacity = "1"; }, { once: true });
-    v.src = src + ".mp4?v=1217m"; host.insertBefore(v, canvas || null);
+    v.src = src + ".mp4?v=1217s"; host.insertBefore(v, canvas || null);
     const sync = () => { const on = !document.hidden && bgVisible() && !typing; if (on && v.paused) v.play().catch(() => {}); else if (!on && !v.paused) v.pause(); };
     let typing = false;
     document.addEventListener("focusin", (e) => { if (/INPUT|TEXTAREA/.test(e.target.tagName)) { typing = true; v.pause(); } });
