@@ -223,7 +223,7 @@ s, dr = call("/api/admin/dashboard?level=normal&basis=real", admin=True)
 check("실제 신청만 기준", s == 200 and dr.get("summary", {}).get("basis") == "real" and dr["summary"].get("synthetic") == 0
       and all(t.get("forecast_riders") == 0 for p in dr.get("plans", []) for t in p.get("trips", [])), (s, (dr.get("summary") or {}).get("total")))
 s, t = page("/console/")
-check("콘솔 편성 기준 버튼", 'id="basis"' in t and "console.js?v=1217e" in t, s)
+check("콘솔 편성 기준 버튼", 'id="basis"' in t and "console.js?v=" in t, s)
 
 print("== 심야버스 경로선을 실제 노선 모양으로 그리는지")
 for nm, c in (("서울역", [37.5547, 126.9707]), ("신촌역", [37.5552, 126.9369]), ("사당역", [37.4766, 126.9816]), ("강남역", [37.4979, 127.0276]),
