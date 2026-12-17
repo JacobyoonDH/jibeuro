@@ -7,7 +7,7 @@ import threading
 import time
 from collections import Counter
 
-from . import accounts, fares, lastmile, potential, push, routing, destinations, registry, schedule, store
+from . import accounts, fares, hangul_keys, lastmile, potential, push, routing, destinations, registry, schedule, store
 from . import timeutil as T
 from .contracts import Application, DispatchInput, TripQuery, to_dict
 from .schedule import in_service_hours, route_label
@@ -641,6 +641,14 @@ def assistant(body: dict):
         if k in ctx and not isinstance(ctx[k], str):
             ctx.pop(k)
     text = str(body.get("text") or "")[:300]   # 긴 글은 앞부분만 (장소 찾기 정규식이 느려지지 않게)
+    text, heard = hangul_keys.fix(text)   # 영문 자판 상태로 친 한글('wlqrkffo' → '집갈래')
+    out = _assistant(body, ref, ctx, text)
+    if heard:
+        out["heard"] = text
+    return out
+
+
+def _assistant(body, ref, ctx, text):
     history = body.get("history") if isinstance(body.get("history"), list) else None
     parser = registry.get("parser")
     ask = ctx.pop("place_ask", None)   # 바로 앞에서 "‘○○’ 맞으세요?"라고 되물은 장소

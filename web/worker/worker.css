@@ -53,6 +53,7 @@ body { background: #E9ECEF; }
 .msg { max-width: 82%; padding: 12px 16px; border-radius: 18px; font-size: 15px; line-height: 1.5; background: #fff; align-self: flex-start; white-space: pre-line; overflow-wrap: anywhere; }
 .msg.me { align-self: flex-end; background: var(--green); color: #fff; font-weight: 700; }
 .msg.typing { color: var(--gray); }
+.msg.heard { background: none; padding: 0 4px; font-size: 13px; color: var(--gray); }
 .stamp { align-self: center; background: #E5E8EB; color: var(--gray); font-size: 12px; padding: 4px 12px; border-radius: 999px; }
 .rec { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 16px; max-width: 92%; align-self: flex-start; }
 .rec .k { color: #028400; font-weight: 700; font-size: 13px; }
