@@ -374,13 +374,20 @@ function chatApply(diag) {
     resolve(res);
   }, reject));
 }
+function josaRo(t) {   // 받침에 맞춰 '로/으로'
+  const c = (String(t).match(/[가-힣0-9](?=[^가-힣0-9]*$)/) || [""])[0];
+  if (!c) return "(으)로";
+  if (/[0-9]/.test(c)) return "136780".includes(c) ? "으로" : "로";
+  const j = (c.charCodeAt(0) - 0xAC00) % 28;
+  return j === 0 || j === 8 ? "로" : "으로";
+}
 async function send(text) {
   if (S.sending) return;   // 답을 기다리는 동안 겹쳐 보내지 않음
   S.sending = true;
   try { await send1(text); } finally { S.sending = false; }
 }
 async function send1(text) {
-  addMsg(esc(text), true);
+  const mine = addMsg(esc(text), true);
   await S.ready;
   const typing = addMsg("입력 중…", false, "typing");
   // 답이 늦으면 경로 계산 중임을 알림(말을 읽은 뒤 경로·버스 시각·셔틀 회차를 계산하는 데 몇 초 걸림)
@@ -391,6 +398,10 @@ async function send1(text) {
     const r = await API.post("/api/assistant", { text, context: S.chatCtx, history: S.chatLog.slice(-8) });
     quiet(); typing.remove();
     const p = r.parse;
+    if (r.heard) {   // 영문 자판 상태로 친 한글을 바꿔 읽었을 때: 내 말풍선을 한글로 고치고 한 줄로 알림
+      text = r.heard; mine.textContent = text;
+      addMsg(`‘${esc(text)}’${josaRo(text)} 알아들었어요.`, false, "heard");
+    }
     S.chatLog.push({ role: "user", text }); if (p.reply) S.chatLog.push({ role: "assistant", text: p.reply });
     if (p.intent === "apply") {
       if (!S.lastDiag) { addMsg("먼저 퇴근 시각과 가실 곳을 알려 주세요."); return; }
