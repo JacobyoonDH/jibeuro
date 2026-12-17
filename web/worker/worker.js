@@ -130,7 +130,7 @@ function renderDestBus() {
       if (!r.found) { h.innerHTML = `<div><b>${esc(to)}</b>까지 ${esc(r.time)}에 바로 이어지는 심야버스가 없어요<br><span class="muted">귀가편 찾기를 누르면 셔틀·택시를 포함해 안내해요</span></div>`; return; }
       const via = r.routes.join(" → ");
       const ff = r.routes.some((x) => x.startsWith("반딧불"));
-      const last = r.final_m < 150 ? "정류장에서 바로" : r.taxi_km ? `내려서 약 ${(r.final_m / 1000).toFixed(1)}km는 택시` : `내려서 걸어서 약 ${(r.final_m / 1000).toFixed(1)}km`;
+      const last = r.final_m < 150 ? "정류장에서 바로" : r.taxi_km ? `버스만 타면 약 ${(r.final_m / 1000).toFixed(1)}km가 남아요. 귀가편 찾기에서 합승 셔틀과 비교해 드려요` : `내려서 걸어서 약 ${(r.final_m / 1000).toFixed(1)}km`;
       h.innerHTML = `<span class="pill pill-blue">${esc(r.routes[0].startsWith("반딧불") ? "반딧불이" : r.routes[0])}</span><div><b>${esc(to)}</b>까지 ${ff ? "" : "심야버스 "}<b>${esc(ff ? r.label : via)}</b> 타고 가요${S.form.ready_time ? "" : ` <span class="muted">(${esc(r.time)} 기준)</span>`}<br><span class="muted">${esc(r.board)} 승차${r.transfer ? ` · ${esc(r.transfer)} 환승` : ""} · ${esc(r.alight)} 하차 · ${last}${r.live ? ` · 지금 도착 정보로 ${esc(r.depart)} 승차` : ""}</span></div>`;
     }).catch(() => { if (S.hintKey === key) h.hidden = true; });
 }
@@ -300,7 +300,7 @@ $("#apply").addEventListener("click", async () => {
 
 function drawLegs(m, o, q) {
   m.clear(); const paths = [];
-  const color = { walk: "#8B95A1", shuttle: "#0F9F6E", drive: "#0F9F6E", bus: "#2F5BEA", taxi: "#E8890C" };
+  const color = { walk: "#8B95A1", shuttle: "#0F9F6E", drive: "#0F9F6E", bus: "#2F5BEA", taxi: "#FFB800" };
   for (const l of o.legs || []) if (l.path?.length) { m.line(l.path, { color: color[l.kind], dashed: l.kind === "walk" || l.kind === "taxi", weight: l.kind === "walk" ? 3 : l.kind === "taxi" ? 4 : 6 }); paths.push(l.path); }
   const wp = wpById(q.workplace_id), dest = destById(q.destination_id), hub = S.meta.hub;
   const pk = S.meta.pickup_points.find((p) => p.id === wp.pickup_id);
@@ -437,7 +437,7 @@ function recCard(diag) {
   }
   const dest = destById(diag.query.destination_id);
   const total = o.legs.reduce((a, l) => a + l.minutes, 0) || 1;
-  const col = { walk: "#8B95A1", wait: "#E5E8EB", shuttle: "#0F9F6E", drive: "#0F9F6E", bus: "#2F5BEA", taxi: "#E8890C" };
+  const col = { walk: "#8B95A1", wait: "#E5E8EB", shuttle: "#0F9F6E", drive: "#0F9F6E", bus: "#2F5BEA", taxi: "#FFB800" };
   let legs = [...o.legs];
   if (o.id === "shuttle_transfer") { const sh = legs.find((l) => l.kind === "shuttle"), bus = legs.find((l) => l.kind === "bus"); const w = toMin(bus.start) - toMin(sh.end); legs.splice(2, 0, { kind: "wait", minutes: w }); }
   const el = document.createElement("div"); el.className = "rec";
@@ -718,6 +718,8 @@ function renderClock() {
   const cn = $("#clock-now"), html = `<span class="cn-date"><span class="cn-yr">${d.getFullYear()}.</span>${d.getMonth() + 1}.${d.getDate()}(${"일월화수목금토"[d.getDay()]})</span> <span class="cn-time">${now}</span>`;
   if (cn.dataset.v !== `${day} ${now}`) { cn.dataset.v = `${day} ${now}`; cn.innerHTML = html; fitHeader(); }
   const lc = $("#land-clock"); if (lc && !landTyping() && lc.textContent !== `${day} ${now}`) lc.textContent = `${day} ${now}`;
+  const hr = Math.floor(toMin(now) / 60), emo = hr < 6 ? "🌙" : hr < 16 ? "☀️" : hr < 19 ? "🌆" : "🌃";   // 시간대별 그림
+  document.querySelectorAll("#clock-chip .ce, .land-chips .ce").forEach((x) => { if (x.textContent !== emo) x.textContent = emo; });
   $("#clock-chip").title = S.clockCustom ? "운영자가 맞춘 운영 시각" : "지금 시각";
   const nm = toMin(now), dl = S.meta.service.apply_deadline_before_run_min;
   const next = runs.find((r) => toMin(r) - dl > nm);
@@ -824,7 +826,17 @@ function renderGuest() {
   const on = !!(S.meta && S.meta.open_demo); box.hidden = !on;
   try { localStorage.setItem("jb_open_demo", on ? "1" : "0"); } catch (e) { /* 저장 못 해도 동작에는 지장 없음 */ }
   const sub = document.querySelector("#land-form > button.btn-primary"); if (sub) sub.classList.toggle("btn-quiet", on);
+  landFilled();
 }
+/* 번호와 PIN을 다 넣으면 '집으로 시작하기'를 강조색으로 */
+function landFilled() {
+  const f = $("#land-form"), sub = f && f.querySelector(":scope > button.btn-primary"); if (!sub) return;
+  const ok = f.phone.value.replace(/\D/g, "").length >= 10 && /^\d{4}$/.test(f.pin.value);
+  const guest = !$("#land-guest").hidden;
+  sub.classList.toggle("btn-quiet", guest && !ok);
+  const g = $("#guest-btn"); if (g) g.classList.toggle("btn-quiet", guest && ok);
+}
+$("#land-form").addEventListener("input", landFilled);
 $("#guest-btn").addEventListener("click", async (e) => {
   const btn = e.currentTarget; btn.disabled = true;
   if (btn.dataset.label) btn.textContent = btn.dataset.label;

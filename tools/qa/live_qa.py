@@ -42,7 +42,7 @@ def timing():
         except Exception as e:  # noqa
             return round(time.time() - t, 2), type(e).__name__
     print("== 응답 시간(초, 바이트)")
-    for path in ("/api/meta", "/", "/worker/worker.js?v=1217j", "/worker/worker.css?v=1217j", "/vendor/leaflet/leaflet.js", "/worker/media/night-river.jpg", "/api/meta", "/api/meta"):
+    for path in ("/api/meta", "/", "/worker/worker.js?v=1217q", "/worker/worker.css?v=1217q", "/vendor/leaflet/leaflet.js", "/worker/media/night-river.jpg", "/api/meta", "/api/meta"):
         print("TIME", path, *one(path))
     # 콘솔 편성 계산이 도는 동안 근로자 앱 첫 요청이 얼마나 밀리는지
     th = threading.Thread(target=lambda: print("TIME dashboard", *one("/api/admin/dashboard?level=normal", True)))
@@ -71,7 +71,7 @@ def load_test(n=40):
 
     def visitor(i):
         t = time.time()
-        req("첫 화면", "/worker/"); req("설정", "/api/meta"); req("화면 스크립트", "/worker/worker.js?v=1217j")
+        req("첫 화면", "/worker/"); req("설정", "/api/meta"); req("화면 스크립트", "/worker/worker.js?v=1217q")
         with lock:
             rows.append(("첫 화면이 뜨기까지(세 요청 합)", round(time.time() - t, 2), 200))
         if i % 4 == 0:
@@ -193,8 +193,8 @@ if s == 200:
 
 print("== 12-17 추가 기능")
 s, t = page("/worker/")
-check("근로자 앱 자산 1217j", "worker.js?v=1217j" in t, s)
-s, js = page("/worker/worker.js?v=1217j")
+check("근로자 앱 자산 1217q", "worker.js?v=1217q" in t, s)
+s, js = page("/worker/worker.js?v=1217q")
 check("계산 중 안내·뒤로 가기 코드 배포됨", "calcWait" in js and "popstate" in js, s)
 rules = (m.get("policy") or {}).get("cancel_rules") or []
 check("취소 규칙 0·30·50·100%", [r.get("fee_pct") for r in rules] == [0, 30, 50, 100] and [r.get("min_before") for r in rules] == [60, 20, 10, None],

@@ -58,6 +58,9 @@ def _path_len(p):
 def walk(a, b):
     """도보 (분, 경로, m, 근사여부)."""
     r = routing.route("walk", [a, b])
+    d0 = dist_m(a, b)
+    if r and r["path"] and d0 <= 300 and r["m"] > max(2 * d0, d0 + 150):
+        r = None   # 가까운 거리인데 길찾기가 블록을 한 바퀴 도는 경우(역 출구·지하 통로 앞): 곧은 길로 어림
     if r and r["path"]:
         return max(1, math.ceil(r["sec"] / 60)), r["path"], r["m"], False
     d = dist_m(a, b)
