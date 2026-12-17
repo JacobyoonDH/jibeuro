@@ -58,7 +58,7 @@ function renderDemandModel() {
         <p class="note">동대문은 서울 20개 거점 가운데 <b>${(m.hubs.find((h) => h.hub.startsWith("동대문")) || {}).rank}번째</b>예요. 같은 모형으로 다음 거점을 고를 수 있어요.</p></div>
     </div>
     <table class="dm-t lv"><tr><th>동대문 새벽 1~3시 승차 (건/일)</th><th>적음</th><th>보통</th><th>많음</th></tr>
-      <tr><td>지난 30개월 월평균으로 정한 값</td><td>${n(lv.old_boardings.low)}</td><td>${n(lv.old_boardings.normal)}</td><td>${n(lv.old_boardings.high)}</td></tr>
+      <tr><td>지난 ${(m.data && m.data.n_months) || 30}개월 월평균으로 정한 값</td><td>${n(lv.old_boardings.low)}</td><td>${n(lv.old_boardings.normal)}</td><td>${n(lv.old_boardings.high)}</td></tr>
       <tr><td>모형이 본 앞으로 12개월 (날짜별)</td><td>${n(lv.model_boardings.low)}</td><td>${n(lv.model_boardings.normal)}</td><td>${n(lv.model_boardings.high)}</td></tr>
       <tr><td>셔틀 신청으로 환산</td><td>${lv.model_requests.low}</td><td>${lv.model_requests.normal}</td><td>${lv.model_requests.high}</td></tr></table>
     <p class="muted small">편성과 예산은 기획안대로 보통 ${m.plan_base}건을 기준으로 둡니다. 신청 환산은 승차에 실제 인원 85%, 근로자 50%, 셔틀 전환 10%를 곱한 운영 가정이에요.</p>`;
