@@ -61,6 +61,7 @@ class Application:
     apply_deadline: Optional[str] = None
     fare_est: Optional[int] = None    # 신청 때 안내한 예상 본인 부담
     drop_est: Optional[str] = None    # 신청 때 안내한 예상 하차 정류소
+    ride_path: Optional[list] = None  # 신청 때 안내한 셔틀 예상 운행 동선 [[위도, 경도], ...]
     noshow: bool = False
     auto: bool = False                # 정기 신청으로 자동 접수
     priority: int = 0                 # 최근 연달아 미편성된 횟수(다음 편성에서 먼저 태움)
