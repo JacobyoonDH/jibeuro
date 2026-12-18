@@ -42,7 +42,7 @@ def timing():
         except Exception as e:  # noqa
             return round(time.time() - t, 2), type(e).__name__
     print("== 응답 시간(초, 바이트)")
-    for path in ("/api/meta", "/", "/worker/worker.js?v=1218t", "/worker/worker.css?v=1218s", "/vendor/leaflet/leaflet.js", "/worker/media/night-river.jpg", "/api/meta", "/api/meta"):
+    for path in ("/api/meta", "/", "/worker/worker.js?v=1218t", "/worker/worker.css?v=1218t", "/vendor/leaflet/leaflet.js", "/worker/media/night-river.jpg", "/api/meta", "/api/meta"):
         print("TIME", path, *one(path))
     # 콘솔 편성 계산이 도는 동안 근로자 앱 첫 요청이 얼마나 밀리는지
     th = threading.Thread(target=lambda: print("TIME dashboard", *one("/api/admin/dashboard?level=normal", True)))
