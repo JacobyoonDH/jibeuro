@@ -75,11 +75,56 @@ def walk_minutes(a, b):
     return None if approx else m
 
 
+END_WINDOW_M = 150   # 출발·도착 지점에서 이 거리 안의 꺾임만 정리
+
+
+def _unit(a, b):
+    """a → b 방향(동서, 남북) 단위 벡터. 같은 점이면 None."""
+    dx = (b[1] - a[1]) * math.cos(math.radians(a[0])) * 111320
+    dy = (b[0] - a[0]) * 110540
+    n = math.hypot(dx, dy)
+    return (dx / n, dy / n) if n > 1 else None
+
+
+def _straighten_head(path):
+    """길찾기가 출발 지점을 옆 골목에 붙여 엉뚱한 쪽으로 나갔다가 큰길로 돌아오는 머리 부분을 곧게 폄.
+    처음 가는 방향이 길 따라 150m 앞 지점 방향과 크게 어긋나고, 그 지점이 출발점에서 직선으로 100m도 안 될 때만 손댐."""
+    if not path or len(path) < 4:
+        return path
+    run, j, ahead = 0.0, 0, None
+    while j + 1 < len(path):
+        step = dist_m(path[j], path[j + 1])
+        if run + step >= END_WINDOW_M:   # 길을 따라 정확히 150m 앞 지점
+            f = (END_WINDOW_M - run) / step if step else 0
+            ahead = [path[j][0] + (path[j + 1][0] - path[j][0]) * f, path[j][1] + (path[j + 1][1] - path[j][1]) * f]
+            break
+        run += step
+        j += 1
+    if ahead is None or j < 1:
+        return path
+    j += 1
+    goal = _unit(path[0], ahead)
+    first = next((u for u in (_unit(path[0], path[k]) for k in range(1, j)) if u), None)
+    if not goal or not first or first[0] * goal[0] + first[1] * goal[1] >= 0.4 or dist_m(path[0], ahead) >= END_WINDOW_M * 0.65:
+        return path   # 평범한 모퉁이(직선거리가 충분히 남)는 그대로
+    for k in range(1, j + 1):   # 150m 앞 지점과 같은 쪽에 놓인 첫 점부터 이어 붙임
+        u = _unit(path[0], path[k])
+        if u and u[0] * goal[0] + u[1] * goal[1] >= 0.9 and dist_m(path[0], path[k]) >= 20:
+            return [path[0]] + path[k:]
+    return path
+
+
+def straighten_ends(path):
+    """출발 쪽과 도착 쪽 양 끝의 꺾임을 정리(지도에 그리는 선만, 시간·거리는 그대로)."""
+    head = _straighten_head(path)
+    return _straighten_head(head[::-1])[::-1] if head else head
+
+
 def drive(pts):
     """차 (분, 경로, m, 근사여부). pts 의 가운데 점은 경유지."""
     r = routing.route("car", pts)
     if r and r["path"]:
-        return max(1, math.ceil(r["sec"] / 60)), r["path"], r["m"], False
+        return max(1, math.ceil(r["sec"] / 60)), straighten_ends(r["path"]), r["m"], False
     d = sum(dist_m(a, b) for a, b in zip(pts, pts[1:]))
     return max(1, math.ceil(d * 1.4 / TAXI_M_PER_MIN)), list(pts), round(d * 1.4), True
 
