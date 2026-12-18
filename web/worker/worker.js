@@ -951,7 +951,18 @@ function landFilled() {
   sub.classList.toggle("btn-quiet", guest && !ok);
   const g = $("#guest-btn"); if (g) g.classList.toggle("btn-quiet", guest && ok);
 }
-$("#land-form").addEventListener("input", landFilled);
+/* 휴대폰 번호: 숫자만 최대 11자리, 010-0000-0000 꼴로 하이픈을 자동으로 넣음 */
+function phoneFmt(v) {
+  const d = String(v || "").replace(/\D/g, "").slice(0, 11);
+  if (d.length < 4) return d;
+  if (d.length < 8) return `${d.slice(0, 3)}-${d.slice(3)}`;
+  if (d.length === 10) return `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}`;   // 옛 10자리 번호(011-123-4567)
+  return `${d.slice(0, 3)}-${d.slice(3, 7)}-${d.slice(7)}`;
+}
+$("#land-form").addEventListener("input", (e) => {
+  if (e.target.name === "phone") { const v = phoneFmt(e.target.value); if (v !== e.target.value) e.target.value = v; }
+  landFilled();
+});
 $("#guest-btn").addEventListener("click", async (e) => {
   const btn = e.currentTarget; btn.disabled = true;
   if (btn.dataset.label) btn.textContent = btn.dataset.label;
