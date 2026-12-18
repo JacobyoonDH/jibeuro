@@ -39,6 +39,10 @@ OUT = ROOT / "data" / "forecast" / "demand_model.json"
 
 VALID = (202608, 202609, 202610)     # 최종 검증 (모형 선택에 쓰지 않음)
 INNER = (202605, 202606, 202607)     # 후보 선택용
+# 추세 꺾임 월. 2023년 심야 승차는 전년 대비 +15~25%로 회복 중이었고 2024년부터는 +2~7%로 안정됐습니다.
+# 이 꺾임을 두지 않으면 회복기 증가세가 앞으로도 이어진다고 보게 됩니다. None 이면 직선 추세.
+KNOT = 202401
+PLAN_FROM = 202405                   # 기획안 수요 3수준을 정한 기간의 시작
 HORIZON_MONTHS = 12                  # 마지막 관측 월 다음부터 예측할 개월 수
 CONVERSION = 0.85 * 0.50 * 0.10      # 승차 → 셔틀 신청 (실제 인원 보정 85% × 근로자 50% × 전환 10%, 운영 가정)
 # 한국천문연구원 월력요항(공휴일·대체공휴일). 2024~2025년은 학습 구간.
@@ -82,7 +86,11 @@ def month_features(ym, t0):
     holiday = sum(1 for d in ds if d in HOLIDAYS and d.weekday() < 5) / len(ds)
     season = [1.0 if ym % 100 == k else 0.0 for k in range(2, 13)]
     t = ((ym // 100) * 12 + ym % 100 - t0) / 12.0
-    return season + [t, weekend_night, holiday]
+    if KNOT is None:
+        return season + [t, weekend_night, holiday]
+    # 꺾인 추세: KNOT 이전(코로나 뒤 회복기)과 이후의 기울기를 따로 둡니다. 예측에는 이후 기울기만 이어집니다.
+    k = ((KNOT // 100) * 12 + KNOT % 100 - t0) / 12.0
+    return season + [max(t, k), min(t - k, 0.0), weekend_night, holiday]
 
 
 def fit_multinomial(totals, yms, t0, ridge=1e-3):
@@ -178,10 +186,48 @@ class Forecaster:
             prev = add_months(prev, -12)
         return self.group_total(stops, prev) / days_in(prev) * days_in(ym)
 
-    METHODS = {"panel": panel_pred, "growth": growth_pred, "recent": recent_pred}
+    def panel12_pred(self, stops, ym):
+        """A_s × 월 효과, 단 정류소 규모 A_s 는 최근 12개월로만 구함 (계절·추세는 전 기간, 규모는 요즘 기준)."""
+        last = self.train[-12:]
+        a = sum(self.group_total(stops, m) for m in last) / sum(self.M[m] for m in last)
+        return a * self.effect(ym)
+
+    METHODS = {"panel": panel_pred, "panel12": panel12_pred, "growth": growth_pred, "recent": recent_pred}
 
     def predict(self, method, stops, ym):
         return self.METHODS[method](self, stops, ym)
+
+
+def rolling(city, groups, cutoffs, first_target, last_target, horizons=(1, 2, 3)):
+    """기준 월(cutoff)을 한 달씩 옮겨 가며 그때까지 자료로만 맞추고 1~3개월 뒤를 예측. 방법별 평균 오차와 건수."""
+    err = defaultdict(list)
+    for co in cutoffs:
+        fc = Forecaster(city, co)
+        for h in horizons:
+            ym = add_months(co, h)
+            if not first_target <= ym <= last_target:
+                continue
+            for name, stops in groups.items():
+                a = fc.group_total(stops, ym)
+                if a <= 0:
+                    continue
+                err[(name, "baseline")].append(abs(fc.baseline(stops, ym) - a) / a)
+                for k in Forecaster.METHODS:
+                    err[(name, k)].append(abs(fc.predict(k, stops, ym) - a) / a)
+    return err
+
+
+def summarize(err, ddm_name):
+    """동대문 / 20개 거점 / 합친 평균 오차(%)"""
+    out = {}
+    for k in list(Forecaster.METHODS) + ["baseline"]:
+        d = err.get((ddm_name, k), [])
+        h = [x for (g, kk), v in err.items() if kk == k and g != ddm_name for x in v]
+        out[k] = {"ddm": round(float(np.mean(d)) * 100, 2) if d else None,
+                  "hubs": round(float(np.mean(h)) * 100, 2) if h else None,
+                  "all": round(float(np.mean(d + h)) * 100, 2) if d + h else None,
+                  "n_ddm": len(d), "n_hubs": len(h)}
+    return out
 
 
 def weekday_profile(ddm_stops):
@@ -218,10 +264,13 @@ def day_key(d):
 
 
 def main():
+    global KNOT
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--city", default=str(RAW / "city_night_boarding_monthly.csv"))
     ap.add_argument("--no-write", action="store_true")
+    ap.add_argument("--knot", default=str(KNOT), help="추세 꺾임 월 YYYYMM, none 이면 직선")
     args = ap.parse_args()
+    KNOT = None if args.knot.lower() == "none" else int(args.knot)
 
     city = load_city(args.city)
     ddm = load_ddm()
@@ -233,14 +282,25 @@ def main():
     print(f"서울 전역 자료: 정류소 {len(city):,}곳, {months[0]}~{last_obs} ({len(months)}개월)")
     print(f"동대문 20개 정류소 대조: 불일치 {len(mismatch)}건 / {sum(len(v) for v in ddm.values())}건")
 
-    # 1) 후보 선택: 2026-04 까지 학습 → 05~07 예측
-    inner = Forecaster(city, add_months(INNER[0], -1))
-    actual_in = [inner.group_total(ddm_stops, m) for m in INNER]
-    inner_scores = {k: mape(actual_in, [inner.predict(k, ddm_stops, m) for m in INNER]) for k in Forecaster.METHODS}
-    inner_base = mape(actual_in, [inner.baseline(ddm_stops, m) for m in INNER])
+    hubs = defaultdict(lambda: defaultdict(set))
+    for r in read(ROOT / "data" / "derived" / "hub_stops.csv"):
+        hubs[r["hub"]][int(r["radius_m"])].add(r["ars"].zfill(5))
+    groups = {"동대문20": set(ddm_stops), **{h: by_r[1000] for h, by_r in hubs.items() if not h.startswith("동대문")}}
+
+    # 1) 후보 선택: 기준 월을 2025-04~2026-06 으로 옮겨 가며 1~3개월 뒤(2026-07 까지)를 예측. 검증 기간은 보지 않음.
+    #    동대문 20개 정류소 + 다른 19개 거점(역 1km)을 함께 봐서, 동대문 한 곳에만 맞춘 방법을 고르지 않게 함.
+    sel_err = rolling(city, groups, [add_months(202504, k) for k in range(15)], 202505, INNER[-1])
+    sel = summarize(sel_err, "동대문20")
+    inner_scores = {k: v["all"] / 100 for k, v in sel.items() if k != "baseline"}
+    inner_base = sel["baseline"]["all"] / 100
     chosen = min(inner_scores, key=inner_scores.get)
-    print(f"후보 선택(2026-05~07, 검증 기간은 보지 않음): " + ", ".join(f"{k} {v:.2%}" for k, v in inner_scores.items())
-          + f", 전년 동월 {inner_base:.2%} → {chosen}")
+    print(f"후보 선택(이동 기준 {sel['panel']['n_ddm'] + sel['panel']['n_hubs']}회 예측, ~2026-07): "
+          + ", ".join(f"{k} {v:.2%}" for k, v in inner_scores.items()) + f", 전년 동월 {inner_base:.2%} → {chosen}")
+
+    # 1-1) 시험: 기준 월 2026-05~10, 예측 대상 2026-08 이후(선택에 쓰지 않은 달)
+    test = summarize(rolling(city, groups, [add_months(202605, k) for k in range(6)], VALID[0], last_obs), "동대문20")
+    print("시험(2026-08~{}): ".format(last_obs) + ", ".join(
+        f"{k} 동대문 {v['ddm']}% / 거점 {v['hubs']}%" for k, v in test.items()))
 
     # 2) 최종 검증: 2026-07 까지 학습 → 08~10 예측
     fc = Forecaster(city, add_months(VALID[0], -1))
@@ -262,10 +322,18 @@ def main():
     accepted = model_mape < base_mape
     print("채택:", "예" if accepted else "아니오 (앱 기본값 유지)")
 
+    # 사후 확인: 마지막 관측 월은 선택·검증 어디에도 쓰지 않았으므로, 그 앞 달까지로 맞춰 맞혀 봄
+    post = None
+    if last_obs > VALID[-1]:
+        pf = Forecaster(city, add_months(last_obs, -1))
+        a = pf.group_total(ddm_stops, last_obs)
+        post = {"ym": last_obs, "observed": a, "baseline": round(pf.baseline(ddm_stops, last_obs)),
+                "model": round(pf.predict(chosen, ddm_stops, last_obs))}
+        post["model_err_pct"] = round(abs(post["model"] - a) / a * 100, 2)
+        post["baseline_err_pct"] = round(abs(post["baseline"] - a) / a * 100, 2)
+        print(f"사후 확인 {last_obs}: 실제 {a:,} · 모형 {post['model']:,} ({post['model_err_pct']}%) · 전년 동월 {post['baseline']:,} ({post['baseline_err_pct']}%)")
+
     # 서울 20개 거점에서도 같은 방식이 통하는지 (거점별 3개월 오차)
-    hubs = defaultdict(lambda: defaultdict(set))
-    for r in read(ROOT / "data" / "derived" / "hub_stops.csv"):
-        hubs[r["hub"]][int(r["radius_m"])].add(r["ars"].zfill(5))
     hub_val = []
     for h, by_r in hubs.items():
         stops = by_r[1000]
@@ -295,7 +363,8 @@ def main():
     z = np.random.default_rng(20261215).standard_normal(4000)
     sims = np.concatenate([mu * np.exp(sd * z - sd * sd / 2) for mu in pool])
     levels = {k: float(np.quantile(sims, q)) for k, q in (("low", .1), ("normal", .5), ("high", .9))}
-    hist = {m: full.group_total(ddm_stops, m) / days_in(m) for m in months}
+    # '기존' 수준은 기획안과 같은 정의(2024년 5월 이후 월평균의 분위수)로 둡니다. 2023년 회복기는 넣지 않습니다.
+    hist = {m: full.group_total(ddm_stops, m) / days_in(m) for m in months if m >= PLAN_FROM}
     hv = sorted(hist.values())
     old = {k: float(np.quantile(hv, q)) for k, q in (("low", .1), ("normal", .5), ("high", .9))}
     print("동대문 01~03시 승차(건/일)  적음·보통·많음")
@@ -324,16 +393,20 @@ def main():
     out = {
         "generated": date.today().isoformat(),
         "data": {"stops": len(city), "panel_stops": len(full.panel), "months": [months[0], last_obs], "n_months": len(months),
-                 "ddm_stops": len(ddm_stops), "daily_days": n_days},
+                 "ddm_stops": len(ddm_stops), "plan_months": [PLAN_FROM, last_obs], "plan_n_months": len(hist), "daily_days": n_days},
         "method": chosen, "accepted": accepted,
-        "selection": {"months": list(INNER), "scores_pct": {k: round(v * 100, 2) for k, v in inner_scores.items()},
-                      "baseline_pct": round(inner_base * 100, 2)},
-        "validation": {"rows": rows, "baseline_mape_pct": round(base_mape * 100, 2), "model_mape_pct": round(model_mape * 100, 2),
+        "selection": {"months": [202505, INNER[-1]], "scores_pct": {k: round(v * 100, 2) for k, v in inner_scores.items()},
+                      "baseline_pct": round(inner_base * 100, 2), "detail": sel,
+                      "how": "기준 월을 한 달씩 옮기며 1~3개월 뒤 예측, 동대문 20개 정류소 + 서울 19개 거점"},
+        "test": {"months": [VALID[0], last_obs], "detail": test, "chosen": test[chosen], "baseline": test["baseline"]},
+        "validation": {"rows": rows, "baseline_mape_pct": round(base_mape * 100, 2), "model_mape_pct": round(model_mape * 100, 2), "posthoc": post,
                        "hubs": {"n": len(hub_val), "model_better": wins,
                                 "baseline_mape_pct": round(float(np.mean([b for _, b, _ in hub_val])) * 100, 2),
                                 "model_mape_pct": round(float(np.mean([m_ for _, _, m_ in hub_val])) * 100, 2)}},
         "effects": {"season_index": {k: round(v / mean_season, 3) for k, v in season.items()},
                     "trend_pct_per_year": round((math.exp(float(full.beta[11])) - 1) * 100, 2),
+                    "trend_knot": KNOT,
+                    "trend_pre_pct_per_year": round((math.exp(float(full.beta[12])) - 1) * 100, 2) if KNOT else None,
                     "weekday_index": {"월화수목금토일"[k]: round(v, 3) for k, v in sorted((k, v) for k, v in mult.items() if k != "hol")},
                     "holiday_index": round(mult.get("hol", 1.0), 3), "daily_sd_pct": round(sd * 100, 1)},
         "levels": {"old_boardings": {k: round(v) for k, v in old.items()}, "model_boardings": {k: round(v) for k, v in levels.items()},
@@ -342,6 +415,47 @@ def main():
         "daily": {d.isoformat(): round(mu) for d, mu in day_rows},
         "hubs": rank,
     }
+    # 화면·발표용: 쓴 공공데이터와 월별 흐름(서울 전역·동대문, 01~03시 하루 평균)
+    n_rows = sum(len(v) for v in city.values())
+    daily_rows = list(read(RAW / "ddm_boarding_daily.csv"))
+    ddays = sorted({r["date"] for r in daily_rows})
+    out["sources"] = [
+        {"id": "OA-12913", "name": "버스 노선별·정류장별·시간대별 승하차", "use": "학습: 서울 전역 정류소 월별 01~03시 승차",
+         "period": [months[0], last_obs], "n_months": len(months), "stops": len(city), "rows": n_rows},
+        {"id": "OA-12913", "name": "같은 자료, 동대문 20개 정류소 24시간", "use": "하루 중 새벽 비중(요일 환산용)",
+         "period": [202405, last_obs], "stops": len(ddm_stops)},
+        {"id": "OA-12912", "name": "버스 정류장별 일별 승하차", "use": "요일·공휴일 효과",
+         "period": [int(ddays[0]), int(ddays[-1])], "days": len(ddays), "stops": len(ddm_stops), "rows": len(daily_rows)},
+        {"id": "OA-15067", "name": "버스정류소 위치정보", "use": "서울 20개 거점 역 반경 1km 정류소 묶기", "period": [20261102, 20261102]},
+        {"id": "월력요항", "name": "한국천문연구원 공휴일", "use": "공휴일 효과", "period": [2023, 2027]},
+    ]
+    out["series"] = [{"ym": m, "city": round(full.totals[full.train.index(m)] / days_in(m)),
+                      "ddm": round(full.group_total(ddm_stops, m) / days_in(m))} for m in months]
+    # 셔틀 승차 지점(근무지)별 신청 비중: 동대문 20개 정류소 각각의 앞으로 12개월 예측 승차를
+    # 4개 승차 지점에 거리 제곱 반비례로 나눠 더함 (가까운 지점일수록 많이 가져감, 50m 미만은 50m로 봄)
+    ref = json.loads((ROOT / "data" / "reference.json").read_text(encoding="utf-8"))
+    wps = {w["id"]: w["coord"] for w in ref.get("workplaces", [])}
+    coords = {}
+    for r in read(RAW / "stops.csv"):
+        a = r["ARS_ID"].zfill(5)
+        if a in ddm_stops:
+            coords[a] = (float(r["Y좌표"]), float(r["X좌표"]), r["정류소명"])
+    dist = lambda p, q: max(50.0, math.hypot((p[0] - q[0]) * 111000, (p[1] - q[1]) * 88000))  # noqa: E731
+    share, per_stop = {k: 0.0 for k in wps}, []
+    for a in ddm_stops:
+        if a not in coords:
+            continue
+        pday = sum(full.predict(chosen, {a}, m) for m in future) / tot_days
+        inv = {k: 1 / dist(coords[a], c) ** 2 for k, c in wps.items()}
+        t_inv = sum(inv.values())
+        for k in inv:
+            share[k] += pday * inv[k] / t_inv
+        per_stop.append({"ars": a, "name": coords[a][2], "forecast_per_day": round(pday, 1),
+                         "nearest": max(inv, key=inv.get)})
+    tot_share = sum(share.values()) or 1
+    out["workplace_share"] = {k: round(v / tot_share, 4) for k, v in share.items()}
+    out["stop_forecast"] = sorted(per_stop, key=lambda r: -r["forecast_per_day"])
+    print("승차 지점별 비중: " + ", ".join(f"{k} {v:.0%}" for k, v in out["workplace_share"].items()))
     if not args.no_write:
         OUT.parent.mkdir(parents=True, exist_ok=True)
         OUT.write_text(json.dumps(out, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")

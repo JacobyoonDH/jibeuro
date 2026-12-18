@@ -37,7 +37,37 @@ function renderDemandModel() {
   const se = Object.entries(e.season_index), smx = Math.max(...se.map((x) => x[1]));
   const nowM = t ? +t.date.slice(5, 7) : 0, hmx = m.hubs[0].forecast_per_day;
   const sign = (p) => (p > 0 ? "+" : "") + p + "%";
-  box.innerHTML = `
+  const src = m.sources || [], ser = m.series || [], sl = m.selection || {}, ts = m.test || null, ph = v.posthoc;
+  const pd = (a) => { const x = String(a); return x.length === 8 ? `${x.slice(0, 4)}.${+x.slice(4, 6)}.${+x.slice(6)}` : x.length === 6 ? ym(x) : x; };
+  const flow = [
+    ["공공데이터", `OA-12913 서울 ${n(m.data.stops)}개 정류소 · ${m.data.n_months}개월`, `${src[0] ? n(src[0].rows) : ""}행 + OA-12912 일별 ${m.data.daily_days}일`],
+    ["정류소 × 월 패널", `계속 운영된 ${n(m.data.panel_stops)}곳이 함께`, "계절 · 추세 · 금토 밤 · 공휴일"],
+    ["동대문 20개 정류소", "규모는 최근 12개월", "월 효과는 서울 전역에서"],
+    ["수요 3수준", `${n(lv.model_boardings.low)} · ${n(lv.model_boardings.normal)} · ${n(lv.model_boardings.high)}건/일`, `신청 ${Math.round(lv.model_requests.low)} · ${Math.round(lv.model_requests.normal)} · ${Math.round(lv.model_requests.high)}건`]];
+  const box2 = (() => {
+    if (!ser.length) return "";
+    const W = 460, H = 150, P = 26, c0 = ser[0].city, d0 = ser[0].ddm;
+    const ys = ser.map((r) => [r.city / c0, r.ddm / d0]).flat(), ymx = Math.max(...ys) * 1.05, ymn = Math.min(...ys) * 0.95;
+    const X = (i) => P + (W - P - 6) * i / (ser.length - 1), Y = (y) => H - 18 - (H - 30) * (y - ymn) / (ymx - ymn);
+    const line = (k, b) => ser.map((r, i) => `${i ? "L" : "M"}${X(i).toFixed(1)},${Y(r[k] / b).toFixed(1)}`).join("");
+    const ki = ser.findIndex((r) => r.ym === e.trend_knot), years = ser.map((r, i) => [r.ym, i]).filter(([y]) => y % 100 === 1);
+    return `<svg viewBox="0 0 ${W} ${H}" class="dm-line" role="img" aria-label="월별 새벽 1~3시 승차 추이">
+      ${ki > 0 ? `<rect x="${P}" y="6" width="${X(ki) - P}" height="${H - 24}" fill="#F2F4F6"/><text x="${P + 4}" y="18" class="t">회복기 (해마다 +${Math.round(e.trend_pre_pct_per_year)}%)</text><text x="${X(ki) + 4}" y="18" class="t">안정기 (해마다 +${e.trend_pct_per_year}%)</text>` : ""}
+      ${years.map(([y, i]) => `<text x="${X(i)}" y="${H - 4}" class="t" text-anchor="middle">${String(y).slice(0, 4)}</text>`).join("")}
+      <path d="${line("city", c0)}" fill="none" stroke="#B0B8C1" stroke-width="2"/>
+      <path d="${line("ddm", d0)}" fill="none" stroke="var(--green)" stroke-width="2.2"/></svg>
+      <p class="cap" style="margin-top:4px"><span class="lg g"></span>동대문 20개 정류소 <span class="lg"></span>서울 전역(계속 운영 정류소) · 새벽 1~3시 하루 승차, ${ym(ser[0].ym)} = 1</p>`;
+  })();
+  const src_html = `
+    <div class="dm-flow">${flow.map((f, i) => `<div><small>${i + 1}</small><b>${f[0]}</b><span>${f[1]}</span><em>${f[2]}</em></div>`).join("")}</div>
+    <div class="dm-grid two">
+      <div><h4>쓴 공공데이터</h4>
+        <table class="dm-t src"><tr><th>번호</th><th>자료</th><th>기간</th><th>어디에</th></tr>
+        ${src.map((x) => `<tr><td>${esc(x.id)}</td><td>${esc(x.name)}${x.rows ? `<br><small class="muted">${n(x.rows)}행${x.stops ? ` · 정류소 ${n(x.stops)}` : ""}</small>` : ""}</td><td>${pd(x.period[0])}${x.period[1] !== x.period[0] ? `~${pd(x.period[1])}` : ""}</td><td>${esc(x.use)}</td></tr>`).join("")}</table></div>
+      <div><h4>왜 4년이고, 왜 추세를 꺾었나</h4>${box2}
+        <p class="note">2023년은 코로나 뒤 심야 이동이 돌아오던 해라 승차가 해마다 20% 넘게 늘었어요. 이 증가세를 그대로 이어 붙이면 앞으로를 크게 잡기 때문에, 2024년 1월에서 추세를 나눠 <b>계절 모양은 4년 치</b>로, <b>앞으로의 증가율은 안정기</b>로만 잡았어요.</p></div>
+    </div>`;
+  box.innerHTML = src_html + `
     ${t ? `<div class="dm-tonight"><div><small>오늘 밤 예상 · ${+t.date.slice(5, 7)}월 ${+t.date.slice(8)}일(${t.weekday}) 새벽</small>
         <b>동대문 승차 약 ${n(t.boardings)}건</b><p>보통 날보다 ${sign(t.vs_normal_pct)} · 수요 수준 <b>${LV_KO[t.level]}</b>에 가까워요</p></div>
       <div class="dm-week">${m.week.map((d) => `<span class="${d.level}"><em>${d.weekday}</em><i>${LV_KO[d.level]}</i></span>`).join("")}</div>
@@ -47,6 +77,8 @@ function renderDemandModel() {
         <table class="dm-t"><tr><th>월</th><th>실제</th><th>전년 같은 달</th><th>모형</th></tr>
         ${v.rows.map((r) => `<tr><td>${ym(r.ym)}</td><td>${n(r.observed)}</td><td>${n(r.baseline)}</td><td><b>${n(r.model)}</b></td></tr>`).join("")}
         <tr class="sum"><td>평균 오차</td><td></td><td>${v.baseline_mape_pct}%</td><td><b>${v.model_mape_pct}%</b></td></tr></table>
+        ${ph ? `<table class="dm-t" style="margin-top:6px"><tr><td>${ym(ph.ym)} 사후 확인</td><td>${n(ph.observed)}</td><td>${n(ph.baseline)} (${ph.baseline_err_pct}%)</td><td>${n(ph.model)} (${ph.model_err_pct}%)</td></tr></table>` : ""}
+        ${ts ? `<p class="note">기준 월을 한 달씩 옮기며 1~3개월 뒤를 ${n(ts.chosen.n_ddm + ts.chosen.n_hubs)}번 맞혀 본 시험(${ym(ts.months[0])}~${ym(ts.months[1])})에서 평균 오차는 동대문 <b>${ts.chosen.ddm}%</b>(전년 같은 달 ${ts.baseline.ddm}%), 서울 19개 거점 <b>${ts.chosen.hubs}%</b>(${ts.baseline.hubs}%)예요. 방법은 그 앞 기간 ${n((sl.detail?.panel?.n_ddm || 0) + (sl.detail?.panel?.n_hubs || 0))}번 예측으로만 골랐어요.</p>` : ""}
         <p class="note">7월까지의 자료만으로 뒤 3개월을 맞혀 본 결과예요. 전년 같은 달을 그대로 쓰는 것보다 오차가 <b>${(v.baseline_mape_pct - v.model_mape_pct).toFixed(1)}%p</b> 작아요. 서울 ${v.hubs.n}개 거점에 같은 방식을 쓰면 ${v.hubs.model_better}곳에서 더 정확했어요(평균 ${v.hubs.baseline_mape_pct}% → ${v.hubs.model_mape_pct}%).</p></div>
       <div><h4>달마다 · 요일마다 얼마나 다른가</h4>
         <div class="dm-cols">${se.map(([k, x]) => `<span class="${+k === nowM ? "now" : ""}"><i style="height:${Math.round(100 * x / smx)}%"></i><em>${k}</em></span>`).join("")}</div>
@@ -58,9 +90,10 @@ function renderDemandModel() {
         <p class="note">동대문은 서울 20개 거점 가운데 <b>${(m.hubs.find((h) => h.hub.startsWith("동대문")) || {}).rank}번째</b>예요. 같은 모형으로 다음 거점을 고를 수 있어요.</p></div>
     </div>
     <table class="dm-t lv"><tr><th>동대문 새벽 1~3시 승차 (건/일)</th><th>적음</th><th>보통</th><th>많음</th></tr>
-      <tr><td>지난 ${(m.data && m.data.n_months) || 30}개월 월평균으로 정한 값</td><td>${n(lv.old_boardings.low)}</td><td>${n(lv.old_boardings.normal)}</td><td>${n(lv.old_boardings.high)}</td></tr>
+      <tr><td>기획안 기준 (${m.data.plan_months ? ym(m.data.plan_months[0]) + "~ " + m.data.plan_n_months : 30}개월 월평균)</td><td>${n(lv.old_boardings.low)}</td><td>${n(lv.old_boardings.normal)}</td><td>${n(lv.old_boardings.high)}</td></tr>
       <tr><td>모형이 본 앞으로 12개월 (날짜별)</td><td>${n(lv.model_boardings.low)}</td><td>${n(lv.model_boardings.normal)}</td><td>${n(lv.model_boardings.high)}</td></tr>
       <tr><td>셔틀 신청으로 환산</td><td>${lv.model_requests.low}</td><td>${lv.model_requests.normal}</td><td>${lv.model_requests.high}</td></tr></table>
+    ${m.workplace_share ? `<p class="note">승차 지점별 신청 비중은 동대문 20개 정류소 각각의 예측 승차를 가까운 승차 지점에 나눠 정했어요: ${Object.entries(m.workplace_share).map(([k, x]) => `${esc((WP(k) || {}).name || k)} <b>${Math.round(x * 100)}%</b>`).join(" · ")}</p>` : ""}
     <p class="muted small">편성과 예산은 기획안대로 보통 ${m.plan_base}건을 기준으로 둡니다. 신청 환산은 승차에 실제 인원 85%, 근로자 50%, 셔틀 전환 10%를 곱한 운영 가정이에요.</p>`;
   const ap = $("#dm-apply");
   if (ap) ap.onclick = () => { C.level = t.level; document.querySelectorAll("#level button").forEach((x) => x.classList.toggle("on", x.dataset.level === C.level)); load(); renderDemandModel(); toast(`수요 수준을 '${LV_KO[t.level]}'으로 바꿨어요`); };

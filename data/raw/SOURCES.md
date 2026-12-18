@@ -2,6 +2,7 @@
 
 | 파일 | 데이터셋 | 원본 파일·기준일 | 거른 조건 | 수집자 |
 |---|---|---|---|---|
+| city_night_boarding_monthly.csv | OA-12913 버스노선별 정류장별 시간대별 승하차 (Open API `CardBusTimeNew`) | 2023.01~2026.11 (47개월), Actions `collect` city_monthly | 서울 전체 정류소, 00~04시 승차 월 합계 (모든 노선·N노선 구분), 승차 0인 정류소·월 제외 | Actions (2026-12-18) |
 | ddm_night_boarding_monthly.csv | OA-12913 버스노선별 정류장별 시간대별 승하차 | 월별 CSV 2024.05~2026.10 (30개월), 2026.11 은 Actions `collect` hourly24 결과에서 추가 | 동대문 핵심 정류소 20개, 22~03시 승차 | 팀 (2026-11, 2026-12-17) |
 | ddm_boarding_hourly_api_check.csv | OA-12913 (Open API `CardBusTimeNew`) | 2026-10 | 동대문 20개 정류소 22~03시 승차. GitHub Actions `collect` 로 수집, 월별 파일 202610 행과 완전 일치(경로 검증) | Actions (2026-12-02) |
 | ../forecast/demand_forecast.csv | OA-12913 | ddm_night_boarding_monthly.csv (2025-11~2026-10 사용) | 20개 정류소 버스 승차(OA-12913)만으로 산출한 10분 단위 신청 시나리오 (제안서 5장 기준, 2026-12-02 지하철 보정 제거) | 팀 |
