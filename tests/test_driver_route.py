@@ -59,6 +59,15 @@ class DriverRoute(unittest.TestCase):
         self.assertGreater(sp["taxi_total"], 0)
         self.assertGreater(sp["per_run"], 0)
 
+    def test_sensitivity_and_copilot_follow_basis(self):
+        # 콘솔이 '실제 신청만'을 보고 있으면 운행 조건 비교·코파일럿도 실제 신청만으로 계산
+        mixed = service.sensitivity("normal", "mixed")
+        real = service.sensitivity("normal", "real")
+        self.assertEqual(real["basis"], "real")
+        self.assertEqual(real["total_applications"], service.dashboard("normal", "real")["summary"]["total"])
+        self.assertLess(real["total_applications"], mixed["total_applications"])
+        self.assertIn("bullets", service.copilot("normal", "real"))
+
 
 if __name__ == "__main__":
     unittest.main()

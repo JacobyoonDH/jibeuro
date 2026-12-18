@@ -256,13 +256,13 @@ def tonight():
 
 
 @app.get("/api/admin/copilot")
-def copilot(level: str = "normal"):
-    return service.copilot(level)
+def copilot(level: str = "normal", basis: str = "mixed"):
+    return service.copilot(level, basis)
 
 
 @app.get("/api/admin/sensitivity")
-def sensitivity(level: str = "normal"):
-    return service.sensitivity(level)
+def sensitivity(level: str = "normal", basis: str = "mixed"):
+    return service.sensitivity(level, basis)
 
 
 @app.post("/api/admin/publish")

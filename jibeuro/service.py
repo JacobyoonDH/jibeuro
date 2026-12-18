@@ -1390,13 +1390,15 @@ def _home_area_summary(apps):
 _LAST_DASH = {}
 
 
-def copilot(level: str = "normal"):
-    """대시보드에서 계산한 같은 숫자로 AI 코파일럿 요약만 받음(느린 AI 호출을 대시보드와 떼어 냄)."""
+def copilot(level: str = "normal", basis: str = "mixed"):
+    """대시보드에서 계산한 같은 숫자로 AI 코파일럿 요약만 받음(느린 AI 호출을 대시보드와 떼어 냄).
+    편성 기준(basis)마다 따로 기억해 '실제 신청만'을 보고 있으면 그 편성으로 요약함."""
     if level not in _ref()["demand_levels"]:
         level = "normal"
-    if level not in _LAST_DASH:
-        dashboard(level)
-    summary, plans = _LAST_DASH[level]
+    basis = basis if basis in BASES else "mixed"
+    if (level, basis) not in _LAST_DASH:
+        dashboard(level, basis)
+    summary, plans = _LAST_DASH[(level, basis)]
     brief = to_dict(registry.get("copilot").brief(summary, plans, _ref()))
     brief["updated_at"] = now_kst().strftime("%H:%M")
     return brief
@@ -1508,7 +1510,7 @@ def _dashboard(level: str = "normal"):
     except TypeError:
         brief = to_dict(cp.brief(summary, plans, ref))
     brief["updated_at"] = now_kst().strftime("%H:%M")
-    _LAST_DASH[level] = (summary, plans)
+    _LAST_DASH[(level, summary["basis"])] = (summary, plans)
     st = _load()
     pub = st.get("published")
     return {"service_date": service_date(), "service_date_label": service_date_label(service_date()),
@@ -1564,11 +1566,13 @@ def _sens_run(key, level, apps, ref):
         _sens[key].update(status="error", error=f"{type(e).__name__}: {e}")
 
 
-def sensitivity(level: str = "normal"):
+def sensitivity(level: str = "normal", basis: str = "mixed"):
+    """운행 조건 비교(최소 인원 × 예산). 콘솔에서 보고 있는 편성 기준(basis)의 신청 그대로 다시 편성."""
     ref = _ref()
     if level not in ref["demand_levels"]:
         level = "normal"
-    _, apps = _dispatch_applications(level)
+    with _basis(basis) as basis:
+        _, apps = _dispatch_applications(level)
     key = _sens_key(level, apps, ref)
     cur = {"budget": ref["policy"]["daily_budget"], "min_riders": ref["policy"].get("min_riders_per_run", 2)}
     with _lock:
@@ -1578,7 +1582,7 @@ def sensitivity(level: str = "normal"):
                 _sens.clear()
             job = _sens[key] = {"status": "running", "done": 0, "total": len(SENS_BUDGETS) * len(SENS_MIN_RIDERS)}
             threading.Thread(target=_sens_run, args=(key, level, apps, ref), daemon=True).start()
-    return {"level": level, "total_applications": len(apps), "current": cur, "budgets": SENS_BUDGETS,
+    return {"level": level, "basis": basis, "total_applications": len(apps), "current": cur, "budgets": SENS_BUDGETS,
             "min_riders": SENS_MIN_RIDERS, **{k: v for k, v in job.items()}}
 
 

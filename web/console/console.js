@@ -122,7 +122,7 @@ function renderDemandModel() {
 /* 운행 조건 비교: 최소 탑승 인원 × 하루 예산 (계산이 수십 초 걸려 백그라운드에서 받음) */
 async function loadSens() {
   const box = $("#sens"); if (!box) return; clearTimeout(C.sensT);
-  let r; try { r = await API.get("/api/admin/sensitivity?level=" + C.level); } catch (e) { box.innerHTML = `<p class="muted small">계산하지 못했어요: ${esc(e.message)}</p>`; return; }
+  let r; try { r = await API.get("/api/admin/sensitivity?level=" + C.level + "&basis=" + C.basis); } catch (e) { box.innerHTML = `<p class="muted small">계산하지 못했어요: ${esc(e.message)}</p>`; return; }
   if (r.status === "running") {
     box.innerHTML = `<p class="muted small">조건 ${r.total}가지를 계산하는 중이에요 (${r.done}/${r.total}) · 1분 안팎 걸려요</p>`;
     C.sensT = setTimeout(loadSens, 3000); return;
@@ -241,7 +241,10 @@ function render() {
   document.querySelectorAll("#level button").forEach((b) => b.classList.toggle("on", b.dataset.level === C.level));
 
   const sn = $("#sim-note");
-  if (sn) sn.innerHTML = `<b>모의 1회</b> 오늘 앱 신청 ${s.worker_all ?? s.worker}건과 예측 신청 ${s.synthetic}건(수요 수준 ${esc(s.level_label)})으로 만든 하룻밤 편성이에요. 예측 신청은 뽑을 때마다 조금씩 달라서, 여러 번 돌린 평균은 아래 '자치구 지원을 줄여 가는 단계'에 있어요.`;
+  const skipN = (s.worker_all ?? s.worker) - s.worker;   // 버스·걷기로 충분해 셔틀 편성에서 뺀 앱 신청
+  if (sn) sn.innerHTML = s.basis === "real"
+    ? `<b>실제 신청</b> 오늘 앱으로 들어온 신청 ${s.worker_all ?? s.worker}건 가운데 셔틀이 필요한 ${s.worker}건만으로 만든 편성이에요${skipN > 0 ? ` (버스·걷기로 충분한 ${skipN}건은 뺐어요)` : ""}. 예측 신청은 넣지 않았고, 비용·분담·택시 합도 이 실제 신청자 기준이에요.`
+    : `<b>모의 1회</b> 오늘 앱 신청 ${s.worker_all ?? s.worker}건과 예측 신청 ${s.synthetic}건(수요 수준 ${esc(s.level_label)})으로 만든 하룻밤 편성이에요. 예측 신청은 뽑을 때마다 조금씩 달라서, 여러 번 돌린 평균은 아래 '자치구 지원을 줄여 가는 단계'에 있어요.`;
   // 코파일럿
   $("#cp-time").textContent = d.copilot.updated_at + " 업데이트";
   $("#cp-list").innerHTML = d.copilot.bullets.map((b) => `<li>${esc(b)}</li>`).join("");
