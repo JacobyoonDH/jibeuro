@@ -201,7 +201,43 @@ function drawHomeMap() {
 }
 $("#wp-list").addEventListener("click", (e) => { const b = e.target.closest("[data-wp]"); if (!b) return; const w = wpById(b.dataset.wp); S.origin = { name: w.name, coord: w.coord, src: "pilot" }; S.form.workplace_id = w.id; $("#wp-q").value = ""; renderHome(); });
 $("#time-list").addEventListener("click", (e) => { const b = e.target.closest("[data-t]"); if (b) { S.form.ready_time = b.dataset.t; renderHome(); } });
-$("#time-custom").addEventListener("change", (e) => { if (e.target.value) { S.form.ready_time = e.target.value; renderHome(); } });
+/* 다른 시각: 직접 치면 1분 단위, 눌러서 고르면 시(00~23)·분(5분 단위). 목록은 끝에서 멈춤(돌지 않음) */
+function parseTime(v) {
+  const d = String(v || "").replace(/[^0-9]/g, "");
+  const m = d.length === 3 ? [d[0], d.slice(1)] : d.length === 4 ? [d.slice(0, 2), d.slice(2)] : null;
+  if (!m) return null;
+  const h = +m[0], mi = +m[1];
+  return h <= 23 && mi <= 59 ? `${String(h).padStart(2, "0")}:${String(mi).padStart(2, "0")}` : null;
+}
+function setCustomTime(t) { S.form.ready_time = t; renderHome(); }
+$("#time-custom").addEventListener("input", (e) => {   // 숫자만 쳐도 가운데 ':'를 넣어 줌
+  const d = e.target.value.replace(/[^0-9]/g, "").slice(0, 4);
+  e.target.value = d.length > 2 ? `${d.slice(0, 2)}:${d.slice(2)}` : d;
+});
+$("#time-custom").addEventListener("change", (e) => {
+  if (!e.target.value) return;
+  const t = parseTime(e.target.value);
+  if (t) setCustomTime(t); else { toast("시각은 01:45처럼 넣어 주세요"); e.target.value = ""; }
+});
+$("#time-custom").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); e.target.blur(); } });
+function closeTimePop() { $("#time-pop").hidden = true; }
+$("#time-pick").addEventListener("click", (e) => {
+  e.stopPropagation();
+  const pop = $("#time-pop"); if (!pop.hidden) { closeTimePop(); return; }
+  const cur = parseTime($("#time-custom").value) || S.form.ready_time || "01:00";
+  let h = cur.slice(0, 2), mi = String(Math.floor(+cur.slice(3) / 5) * 5).padStart(2, "0");
+  const col = (n, step, sel, k) => Array.from({ length: n }, (_, i) => String(i * step).padStart(2, "0")).map((x) => `<button type="button" data-${k}="${x}" class="${x === sel ? "on" : ""}">${x}</button>`).join("");
+  pop.innerHTML = `<div class="tp-col" data-c="h"><small>시</small>${col(24, 1, h, "h")}</div><div class="tp-col" data-c="m"><small>분</small>${col(12, 5, mi, "m")}</div>`;
+  pop.hidden = false;
+  pop.querySelectorAll(".tp-col").forEach((c) => { const on = c.querySelector(".on"); if (on) c.scrollTop = on.offsetTop - c.clientHeight / 2 + on.clientHeight / 2; });
+  pop.onclick = (ev) => {
+    ev.stopPropagation();
+    const b = ev.target.closest("button"); if (!b) return;
+    if (b.dataset.h != null) { h = b.dataset.h; pop.querySelectorAll("[data-h]").forEach((x) => x.classList.toggle("on", x === b)); $("#time-custom").value = `${h}:${mi}`; return; }
+    mi = b.dataset.m; closeTimePop(); setCustomTime(`${h}:${mi}`);   // 분을 누르면 확정
+  };
+});
+document.addEventListener("click", (e) => { if (!$("#time-pop").hidden && !e.target.closest(".tp")) { const t = parseTime($("#time-custom").value); closeTimePop(); if (t && t !== S.form.ready_time) setCustomTime(t); } });
 $("#find").addEventListener("click", async () => {
   const miss = [!S.form.workplace_id && "출발지", !S.form.ready_time && "퇴근 시각", !S.form.destination_id && "목적지"].filter(Boolean);
   if (miss.length) { toast(miss.join(", ") + "을(를) 먼저 골라 주세요"); return; }

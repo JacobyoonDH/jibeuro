@@ -35,7 +35,16 @@ body { background: #E9ECEF; }
 .seg { display: grid; grid-template-columns: repeat(4, 1fr); background: var(--soft); border-radius: 14px; padding: 5px; gap: 4px; }
 .seg button { height: 44px; border-radius: 10px; color: var(--gray); font-weight: 600; font-size: 16px; }
 .seg button.on { background: #fff; color: var(--ink); font-weight: 800; box-shadow: 0 0 0 1.5px #D1D6DB; }
-.custom-time { display: flex; gap: 12px; margin-top: 8px; font-size: 13px; color: var(--gray); }
+.custom-time { display: flex; gap: 10px; align-items: center; margin-top: 8px; font-size: 13px; color: var(--gray); white-space: nowrap; }
+.tp { position: relative; display: flex; align-items: center; }
+.tp input { width: 116px; height: 36px; padding: 4px 34px 4px 10px !important; font: inherit; font-size: 15px; font-weight: 700; }
+.tp #time-pick { position: absolute; right: 2px; top: 2px; width: 32px; height: 32px; border: 0; background: none; color: var(--ink2); cursor: pointer; display: grid; place-items: center; }
+.tp-pop { position: absolute; left: 0; bottom: 42px; z-index: 30; display: flex; gap: 6px; padding: 8px; background: #fff; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 10px 30px rgba(20, 20, 40, .18); }
+.tp-pop[hidden] { display: none; }
+.tp-col { width: 64px; max-height: 216px; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 2px; }
+.tp-col small { position: sticky; top: 0; background: #fff; text-align: center; font-size: 11px; font-weight: 800; color: var(--gray); padding: 2px 0 4px; }
+.tp-col button { flex: none; height: 34px; border: 0; border-radius: 8px; background: none; font: inherit; font-size: 15px; font-weight: 700; color: var(--ink); cursor: pointer; }
+.tp-col button.on { background: var(--coral); color: #fff; }
 .custom-time input, .custom-time select { border: 1px solid var(--line); border-radius: 8px; padding: 4px 6px; color: var(--ink); background: #fff; }
 .dest { width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; border: 1.5px solid #D1D6DB; border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; background: #fff; }
 .dest .radio { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #C4CAD0; flex: none; }
