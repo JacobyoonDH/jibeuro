@@ -361,6 +361,7 @@ $("#reset").addEventListener("click", async () => {
   try { await API.post("/api/admin/reset"); toast("오늘 기록을 초기화했어요"); load(); } catch (e) { if (!e.quiet) toast(e.message || "초기화하지 못했어요"); }
 });
 
+$("#tn-trips").addEventListener("click", (e) => { if (e.target.closest("a")) return; const tr = e.target.closest("[data-tn]"); if (!tr) return; const i = +tr.dataset.tn; C.tnOpen = C.tnOpen === i ? -1 : i; loadTonight(); });
 /* 오늘 밤 진행판: 게시된 회차별 탑승 확인·셔틀 위치, 미편성 택시 합승 묶음 */
 async function loadTonight() {
   let r; try { r = await API.get("/api/admin/tonight"); } catch (e) { $("#tn-trips").innerHTML = `<p class="muted">불러오지 못했어요: ${esc(e.message)}</p>`; return; }
@@ -372,10 +373,14 @@ async function loadTonight() {
   }
   $("#tn-sub").textContent = `${r.published_at} 확정 · ${r.plan_title} · 운영 시각 ${r.now} · 비용 ${r.cost.toLocaleString()}원 (예산의 ${Math.round(100 * r.cost / r.budget)}%)`;
   const ph = (p) => !p ? "-" : p.phase === "done" ? "운행 끝" : p.phase === "moving" ? `이동 중 · 다음 ${esc(p.next || "")}` : p.phase === "before" ? "출발 전" : esc(p.phase || "");
-  $("#tn-trips").innerHTML = `<table><tr><th>회차</th><th>출발</th><th>마지막 하차</th><th>탑승 확인</th><th>노쇼</th><th>셔틀 위치</th></tr>${r.trips.map((t) => `<tr><td><i class="sw" style="background:${tripColor(t.i)}"></i>${t.i + 1}회차</td><td>${t.depart}</td><td>${esc(t.last)}</td><td><b>${t.boarded}</b>/${t.riders}명${t.app_riders ? ` <span class="muted small">(앱 ${t.app_riders})</span>` : ""}</td><td>${t.noshow || "-"}</td><td>${ph(t.position)} <span class="muted small">${t.position?.source === "gps" ? "기사 GPS" : "시각표 추정"}</span></td></tr>`).join("")}</table>`;
+  if (C.tnOpen == null && r.trips.length) C.tnOpen = (r.trips.find((t) => t.app_riders) || r.trips[0]).i;   // 실제 신청이 있는 회차를 먼저 펼침
+  const stopRow = (s, k) => `<li><i>${k + 1}</i><em>${s.time}</em><span>${esc(s.name)}</span><span class="muted">${[s.board ? `승차 ${s.board}명 중 ${s.boarded}명 확인${s.noshow ? ` · 노쇼 ${s.noshow}` : ""}` : "", s.alight ? `하차 ${s.alight}명` : ""].filter(Boolean).join(" · ")}</span></li>`;
+  $("#tn-trips").innerHTML = `<table><tr><th>회차</th><th>출발</th><th>마지막 하차</th><th>탑승 확인</th><th>노쇼</th><th>셔틀 위치</th></tr>${r.trips.map((t) => { const stops = (t.stops || []).filter((s) => s.board || s.alight); return `<tr class="tn-row${C.tnOpen === t.i ? " open" : ""}" data-tn="${t.i}"><td><i class="sw" style="background:${tripColor(t.i)}"></i>${t.i + 1}회차</td><td>${t.depart}</td><td>${esc(t.last)}</td><td><b>${t.boarded}</b>/${t.riders}명${t.app_riders ? ` <span class="muted small">(앱 ${t.app_riders})</span>` : ""}</td><td>${t.noshow || "-"}</td><td>${ph(t.position)} <span class="muted small">${t.position?.source === "gps" ? "기사 GPS" : "시각표 추정"}</span></td></tr>`
+    + (C.tnOpen === t.i ? `<tr class="tn-detail"><td colspan="6"><div class="tn-d-h"><b>${t.i + 1}회차 경유 순서 · ${stops.length}곳</b><a class="btn btn-line btn-sm" style="white-space:nowrap" href="/driver/?trip=${encodeURIComponent(t.trip_id)}" target="_blank" rel="noopener">이 회차 기사 화면 열기</a></div><ol class="tn-stops">${stops.map(stopRow).join("")}</ol></td></tr>` : ""); }).join("")}</table><p class="muted small" style="margin:8px 0 0">회차를 누르면 경유 순서와 정류 지점별 탑승 확인이 보여요.</p>`;
   if (!C.tnMap) C.tnMap = JMap.create($("#tn-map"), { scroll: true });
   const m = C.tnMap, plan = C.pub.published?.plan; m.clear(); const pts = [];
-  (plan?.trips || []).forEach((t, i) => { m.line(t.path, { color: tripColor(i), weight: 4, opacity: .5 }); pts.push(t.path); });
+  (plan?.trips || []).forEach((t, i) => { const on = C.tnOpen === i; m.line(t.path, { color: tripColor(i), weight: on ? 6 : 4, opacity: on ? .9 : (C.tnOpen >= 0 ? .3 : .5) }); pts.push(t.path);
+    if (on) t.stops.filter((s) => s.board.length || (s.alight || []).length || !("alight" in s)).forEach((s, k) => m.label(s.coord, `<span class="start-tag"><i style="background:${tripColor(i)}">${k + 1}</i></span>`, "num")); });
   r.trips.forEach((t) => { if (t.position?.coord && t.position.phase !== "done") { m.label(t.position.coord, `<span class="start-tag"><i style="background:${tripColor(t.i)}">${t.i + 1}</i>🚐</span>`, "start"); pts.push([t.position.coord]); } });
   if (pts.length) m.fit(pts, [40, 40]); m.invalidate && m.invalidate();
   const g = r.groups.filter((x) => x.people > 1), solo = r.groups.filter((x) => x.people === 1);

@@ -246,3 +246,13 @@ html.mobile .cols2 { grid-template-columns: 1fr; }
 
 .real-short { font-style: normal; font-size: 11px; font-weight: 700; color: #b45309; background: #fef3c7; border-radius: 999px; padding: 1px 7px; margin-left: 2px; white-space: nowrap; }
 .basis-box { margin: 14px 0 4px; } .basis-box .level-row button { padding: 6px 14px; font-size: 13px; } .basis-box p { margin: 8px 0 0; line-height: 1.5; }
+
+.tn-row { cursor: pointer; }
+.tn-row:hover td, .tn-row.open td { background: #F7F8FA; }
+.tn-detail td { background: #F7F8FA; padding: 4px 14px 14px; }
+.tn-d-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.tn-stops { list-style: none; margin: 0; padding: 0; }
+.tn-stops li { display: flex; align-items: baseline; gap: 10px; padding: 6px 0; border-top: 1px solid #E5E8EB; font-size: 14px; }
+.tn-stops li i { flex: none; width: 20px; height: 20px; border-radius: 50%; background: #333D4B; color: #fff; font-style: normal; font-size: 11px; font-weight: 800; display: inline-grid; place-items: center; }
+.tn-stops li em { font-style: normal; font-weight: 800; }
+.tn-stops li span:nth-of-type(1) { flex: 1; }
