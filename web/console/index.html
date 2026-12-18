@@ -8,20 +8,18 @@
 <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
 <script src="/shared/device.js?v=1207d"></script>
 <link rel="stylesheet" href="/shared/base.css?v=1207d">
-<link rel="stylesheet" href="console.css?v=1218a">
+<link rel="stylesheet" href="console.css?v=1218c">
 </head>
 <body>
 <div class="layout">
   <aside class="side">
     <div class="brand"><div class="logo">路</div><b>집으로 운영</b></div>
     <nav id="nav">
-      <button class="on" data-tab="dispatch"><i>▢</i>편성 대시보드</button>
-      <button data-tab="tonight"><i>▢</i>오늘 밤 진행판</button>
-      <button data-tab="apps"><i>▢</i>신청 현황</button>
-      <button data-tab="result"><i>▢</i>편성 결과 · 미편성</button>
-      <button data-tab="log"><i>▢</i>알림 · 취소 · 노쇼 기록</button>
-      <button data-tab="analysis"><i>▢</i>분석</button>
-      <button data-tab="settings"><i>▢</i>설정</button>
+      <button class="on" data-tab="dispatch" data-title="합승 셔틀 편성"><i>▢</i>편성</button>
+      <button data-tab="tonight" data-title="오늘 밤 운행"><i>▢</i>오늘 밤 운행</button>
+      <button data-tab="apps" data-title="신청 현황"><i>▢</i>신청 현황</button>
+      <button data-tab="analysis" data-title="수요 근거"><i>▢</i>수요 근거</button>
+      <button data-tab="settings" data-title="설정"><i>▢</i>설정</button>
     </nav>
     <div class="side-foot">
       <a class="link" href="/driver/" target="_blank" rel="noopener" style="display:block;margin-bottom:8px">기사 탑승 확인 화면 ↗</a>
@@ -37,14 +35,13 @@
 
   <main>
     <header class="head">
-      <h1>합승 셔틀 편성</h1>
+      <h1 id="page-title">합승 셔틀 편성</h1>
       <span class="muted" id="date-label"></span>
       <div class="chips">
-        <div class="chip"><span>신청 가능 퇴근 시각</span><b id="h-hours">-</b></div>
         <div class="chip"><span>운영 시각</span><b id="h-clock">-</b></div>
-        <div class="chip"><span>총 신청</span><b id="h-total">-</b></div>
-        <div class="chip"><span>일일 예산</span><b id="h-budget">-</b></div>
-        <div class="chip"><span>배차 가능</span><b id="h-fleet">-</b></div>
+        <div class="chip"><span>신청</span><b id="h-total">-</b></div>
+        <div class="chip"><span>예산</span><b id="h-budget">-</b></div>
+        <div class="chip"><span>차량</span><b id="h-fleet">-</b></div>
       </div>
     </header>
     <p class="mobile-note">휴대폰 화면이에요. 운행안 비교·확정은 PC에서 보면 더 편해요. <button class="link" onclick="JBDevice.switchTo('pc')">PC 화면으로 보기</button></p>
@@ -80,8 +77,10 @@
             <div class="cmp-h"><h3>편성 기준</h3><span class="muted small">실제 신청을 먼저 태워요</span></div>
             <div class="level-row" id="basis"><button data-basis="mixed" class="on">예측 포함</button><button data-basis="real">실제 신청만</button><button data-basis="forecast">예측만</button></div>
             <p class="muted small" id="basis-note"></p>
+            <div class="cmp-h" style="margin-top:12px"><h3>수요 수준</h3><span class="muted small">예측 신청 수</span></div>
+            <div class="level-row" id="level"><button data-level="low">적음</button><button data-level="normal" class="on">보통</button><button data-level="high">많음</button></div>
           </div>
-          <div class="cmp-h"><h3>운행안 비교</h3><span class="muted small" id="cmp-sub">지금 예산 · 예산별 비교</span></div>
+          <div class="cmp-h"><h3>운행안 비교</h3><span class="muted small" id="cmp-sub">지금 예산 기준</span></div>
           <div id="plans"></div>
           <button class="btn btn-primary btn-block" id="publish">운행 확정 · 신청자 알림 발송</button>
         </div>
@@ -94,11 +93,13 @@
 
     <!-- 오늘 밤 진행판 -->
     <section class="tab hidden" id="tab-tonight">
+      <div class="card" id="result-box"></div>
       <div class="cols2">
         <div class="card"><div class="detail-h"><h3>회차별 진행</h3><span class="muted small" id="tn-sub"></span></div><div id="tn-trips"></div></div>
         <div class="card tn-map-card"><div class="map" id="tn-map"></div></div>
       </div>
       <div class="card"><div class="detail-h"><h3>미편성 택시 합승 묶음</h3><span class="muted small">퇴근 ±20분 · 목적지 3km 안 · 최대 4명</span></div><div id="tn-groups"></div></div>
+      <div class="card" id="log-box"></div>
     </section>
 
     <!-- 분석 -->
@@ -107,23 +108,8 @@
         <div class="detail-h"><h3>수요 근거</h3><span class="muted small" id="dm-sub">서울 전역 정류소의 새벽 1~3시 버스 승차로 맞춘 수요 모형</span></div>
         <div id="dm"></div>
       </div>
-      <div class="card">
-        <div class="detail-h"><h3>수요 수준</h3><span class="muted small">예측 신청을 적음·보통·많음으로 바꿔 편성 대시보드를 다시 계산해요</span></div>
-        <div class="level-row" id="level"><button data-level="low">적음</button><button data-level="normal" class="on">보통</button><button data-level="high">많음</button></div>
-      </div>
-      <div class="card">
-        <div class="detail-h"><h3>실제 귀가 지역 (구)</h3></div>
-        <div id="home-areas"></div>
-        <p class="foot muted small" id="home-note"></p>
-      </div>
-      <div class="card"><div id="cands"></div></div>
-      <div class="card sens">
-        <div class="detail-h"><h3>운행 조건 바꿔 보기</h3><span class="muted small">예산·하룻밤 회차·늦은 회차 소형차에 따라 태우는 인원과 1인당 비용 (혼합형 기준)</span></div>
-        <div class="sens-tg" id="sens-tg"><button data-sv="1" class="on">소형차 함께</button><button data-sv="0">25인승만</button></div>
-        <div id="sens"></div>
-      </div>
       <div class="card sens pot">
-        <div class="detail-h"><h3>잠재 수요 점검</h3><span class="muted small">동대문 일대에서 0~4시에 떠나는 사람들은 어떻게, 어디로 가나 (생활이동 OA-22657 · 생활인구 OA-23016)</span></div>
+        <div class="detail-h"><h3>버스 밖 잠재 수요</h3><span class="muted small">동대문 일대에서 0~4시에 떠나는 사람들은 어떻게, 어디로 가나 (생활이동 OA-22657 · 생활인구 OA-23016)</span></div>
         <div id="pot"></div>
       </div>
     </section>
@@ -140,7 +126,7 @@
         <p class="muted small">새벽 시각으로 맞추면 신청 마감·취소 수수료·노쇼가 그 시각 기준으로 움직여요.</p>
         <span class="hours-edit" id="clock-edit"><input type="time" id="clock-in"><button class="btn btn-primary btn-sm" id="clock-save">맞추기</button><button class="btn btn-line btn-sm" id="clock-real">실제 시각으로</button></span>
       </div>
-      <div class="card set"><div class="engine" id="ai-box"></div><div class="engine" id="engine-box"></div></div>
+      <div class="card set"><h3>외부 연결 점검</h3><div class="engine" id="ai-box"></div></div>
       <div class="card set">
         <h3>오늘 기록 초기화</h3>
         <p class="muted small">앱 신청·운행 확정·탑승 기록을 모두 지워요. 사용자 계정은 남아요. 되돌릴 수 없으니 먼저 왼쪽 '백업 파일 내려받기'를 해 두세요.</p>
@@ -151,18 +137,12 @@
     <section class="tab hidden" id="tab-apps">
       <div class="card"><div class="detail-h"><h3>신청 현황</h3><span class="muted small" id="apps-sub"></span></div><div id="apps-table"></div></div>
     </section>
-    <section class="tab hidden" id="tab-result">
-      <div class="card" id="result-box"></div>
-    </section>
-    <section class="tab hidden" id="tab-log">
-      <div class="card" id="log-box"></div>
-    </section>
   </main>
 </div>
 <script src="/vendor/leaflet/leaflet.js"></script>
 <script src="/config.js"></script>
 <script src="/shared/api.js?v=1217a"></script>
 <script src="/shared/map.js?v=1218u"></script>
-<script src="console.js?v=1218a"></script>
+<script src="console.js?v=1218c"></script>
 </body>
 </html>
