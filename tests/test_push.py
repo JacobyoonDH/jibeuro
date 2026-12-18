@@ -73,7 +73,7 @@ class PushTest(unittest.TestCase):
             self._wait()
             self.assertIn("분 뒤", self.sent[n][1]["title"])
         else:
-            self.assertIn("편성되지 않았어요", msg["title"])
+            self.assertIn("편성되지 않아", msg["title"])
 
     def test_gone_subscription_is_removed(self):
         service.push_subscribe({"subscription": SUB}, self.tok)

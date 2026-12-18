@@ -35,6 +35,16 @@
   .rider .ns { color: #E5484D; font-weight: 800; font-size: 13px; }
   .empty { margin: 40px 16px; text-align: center; color: #6B7684; line-height: 1.6; }
   .sum { margin: 12px 16px 0; font-size: 14px; color: #4E5968; }
+  .scan-btn { margin: 12px 16px 0; width: calc(100% - 32px); height: 56px; border: 0; border-radius: 14px; background: #191F28; color: #fff; font: inherit; font-size: 17px; font-weight: 800; display: flex; align-items: center; justify-content: center; gap: 8px; }
+  .scan { position: fixed; inset: 0; z-index: 2000; background: #000; display: flex; flex-direction: column; }
+  .scan video { flex: 1; width: 100%; object-fit: cover; min-height: 0; }
+  .scan .frame { position: absolute; left: 50%; top: 42%; width: 64vmin; height: 64vmin; transform: translate(-50%, -50%); border: 3px solid rgba(255,255,255,.9); border-radius: 22px; box-shadow: 0 0 0 9999px rgba(0,0,0,.45); pointer-events: none; }
+  .scan .top { position: absolute; top: 0; left: 0; right: 0; padding: 16px; color: #fff; display: flex; align-items: center; gap: 10px; }
+  .scan .top b { font-size: 17px; } .scan .top button { margin-left: auto; border: 0; border-radius: 999px; padding: 8px 14px; font: inherit; font-weight: 800; background: rgba(255,255,255,.2); color: #fff; }
+  .scan .res { position: absolute; left: 16px; right: 16px; bottom: 24px; background: #fff; border-radius: 18px; padding: 16px; min-height: 64px; display: flex; gap: 12px; align-items: center; }
+  .scan .res i { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 900; font-size: 22px; background: #F2F4F6; color: #6B7684; }
+  .scan .res.ok i { background: #E1F8E1; color: #04B400; } .scan .res.bad i { background: #FFE9EA; color: #E5484D; }
+  .scan .res b { display: block; font-size: 17px; } .scan .res span { font-size: 13px; color: #6B7684; }
   .bus-mark { width: 34px; height: 34px; border-radius: 50%; background: #fff; display: grid; place-items: center; font-size: 18px; box-shadow: 0 0 0 4px rgba(15,159,110,.35); }
 </style>
 </head>
@@ -44,6 +54,7 @@
   <div class="trips" id="trips"></div>
   <div id="map"></div>
   <div class="gps"><p id="gps-t">내 위치 보내기 꺼짐<small>켜면 승객 화면과 가족 공유 화면에 셔틀 위치가 실시간으로 보여요</small></p><button id="gps-b" class="off">켜기</button></div>
+  <button class="scan-btn" id="scan-b" type="button"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg>QR 승차권 스캔</button>
   <p class="sum" id="sum"></p>
   <div id="stops"></div>
 </div>
@@ -104,6 +115,72 @@ $("#gps-b").onclick = () => {
   }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
   btn.textContent = "끄기"; btn.classList.remove("off");
 };
+/* ---- QR 승차권 스캔: 승객 화면의 QR(JB1.신청번호.서명)을 카메라로 읽어 탑승 확인 ---- */
+const SC = { stream: null, raf: 0, busy: false, last: "", lastAt: 0, det: null, canvas: null };
+function scanRes(kind, title, sub) {
+  const r = document.querySelector(".scan .res"); if (!r) return;
+  r.className = "res " + (kind || "");
+  r.innerHTML = `<i>${kind === "ok" ? "✓" : kind === "bad" ? "!" : "⌁"}</i><div><b>${esc(title)}</b><span>${esc(sub || "")}</span></div>`;
+}
+function loadJsQR() {
+  if (window.jsQR) return Promise.resolve();
+  return new Promise((ok, no) => { const s = document.createElement("script"); s.src = "/vendor/jsqr/jsQR.js"; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
+}
+async function readFrame(v) {
+  if (SC.det) { try { const c = await SC.det.detect(v); return c[0] ? c[0].rawValue : null; } catch { return null; } }
+  if (!window.jsQR || !v.videoWidth) return null;
+  const w = 480, h = Math.round(v.videoHeight * w / v.videoWidth);
+  const cv = SC.canvas || (SC.canvas = document.createElement("canvas")); cv.width = w; cv.height = h;
+  const cx = cv.getContext("2d", { willReadFrequently: true }); cx.drawImage(v, 0, 0, w, h);
+  const r = jsQR(cx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: "dontInvert" });
+  return r ? r.data : null;
+}
+async function onCode(text) {
+  const now = Date.now();
+  if (SC.busy || (text === SC.last && now - SC.lastAt < 4000)) return;   // 같은 QR을 연달아 읽지 않게
+  SC.busy = true; SC.last = text; SC.lastAt = now;
+  scanRes("", "확인하는 중…", "");
+  try {
+    const r = await API.post("/api/admin/driver/board", { qr: text, trip_id: D.trip });
+    const p = r.rider || {};
+    scanRes("ok", `${p.name || ""} 탑승 확인${p.already ? " (이미 확인됨)" : ""}`, `${p.time || ""} ${p.stop || ""} 승차 · ${p.id || ""}`);
+    try { navigator.vibrate && navigator.vibrate(120); } catch {}
+    load();
+  } catch (e) {
+    scanRes("bad", e.message || "확인하지 못했어요", "승객 화면의 QR을 다시 비춰 주세요");
+    try { navigator.vibrate && navigator.vibrate([80, 60, 80]); } catch {}
+  }
+  setTimeout(() => { SC.busy = false; }, 1500);
+}
+function closeScan() {
+  cancelAnimationFrame(SC.raf);
+  if (SC.stream) SC.stream.getTracks().forEach((t) => t.stop());
+  SC.stream = null; const el = document.querySelector(".scan"); if (el) el.remove();
+}
+async function openScan() {
+  if (!D.trip) { toast("확정된 운행이 없어요"); return; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast("이 브라우저에서는 카메라를 쓸 수 없어요 (https 주소에서 열어 주세요)"); return; }
+  const el = document.createElement("div"); el.className = "scan";
+  el.innerHTML = `<video playsinline muted autoplay></video><div class="frame"></div>
+    <div class="top"><b>${esc(D.trip)}호 · QR 승차권 스캔</b><button type="button">닫기</button></div><div class="res"></div>`;
+  document.body.appendChild(el);
+  el.querySelector(".top button").onclick = closeScan;
+  scanRes("", "승객 휴대폰의 QR을 네모 안에 비춰 주세요", "읽히면 자동으로 탑승 확인돼요");
+  try {
+    if ("BarcodeDetector" in window) { try { if ((await BarcodeDetector.getSupportedFormats()).includes("qr_code")) SC.det = new BarcodeDetector({ formats: ["qr_code"] }); } catch {} }
+    if (!SC.det) await loadJsQR();
+    SC.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+  } catch (e) { closeScan(); toast("카메라를 열지 못했어요. 카메라 사용을 허용했는지 확인해 주세요"); return; }
+  const v = el.querySelector("video"); v.srcObject = SC.stream; try { await v.play(); } catch {}
+  let t0 = 0;
+  const tick = async (t) => {
+    if (!SC.stream) return;
+    if (t - t0 > 180 && !SC.busy) { t0 = t; const code = await readFrame(v); if (code) onCode(code); }
+    SC.raf = requestAnimationFrame(tick);
+  };
+  SC.raf = requestAnimationFrame(tick);
+}
+$("#scan-b").onclick = openScan;
 (async () => {
   let meta = {}; try { meta = await API.get("/api/meta"); } catch {}
   await JMap.ready(meta.kakao_js_key);
