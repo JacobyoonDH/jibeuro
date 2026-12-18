@@ -1,9 +1,13 @@
-"""OA-12913(정류소별 시간대 승차)만으로 시간대별 신청 수 초안을 생성합니다.
+"""시간대별 신청 수(data/forecast/demand_forecast.csv)를 만듭니다.
+
+수준별 하루 신청 = 수요 모형(demand_model.json)의 예측 승차 × 전환율(0.85×0.5×0.1). 모형 결과가 없으면 OA-12913 분위수 × (기준 신청 ÷ 보통 승차).
+시간대 모양은 동대문 20개 정류소 00~04시 승차 비중(OA-12913)으로 나눕니다.
 
 제안서 5장 기준: 수요 계산에는 OA-12913만 씁니다. 지하철 막차(OA-15492) 등은 화면 참고용이라 여기서 쓰지 않습니다.
 """
 
 import csv
+import json
 import sys
 from collections import Counter
 from pathlib import Path
@@ -50,8 +54,15 @@ def main():
     boarding = BoardingQuantileDemand(str(raw / "ddm_night_boarding_monthly.csv"))
     months = set(sorted(boarding.daily)[-12:])
     weights = slot_weights(boarding.hour_share)
-    conversion = load_reference()["synthetic_base"]["total"] / boarding.levels["normal"]
-    totals = {level: conversion * riders for level, riders in boarding.levels.items()}
+    model = ROOT / "data" / "forecast" / "demand_model.json"
+    if model.exists():   # 최종 기준: 수요 모형 예측 승차(앞으로 12개월) × 전환율 4.25%
+        lv = json.loads(model.read_text(encoding="utf-8"))["levels"]
+        conversion = lv["conversion"]
+        totals = {level: conversion * riders for level, riders in lv["model_boardings"].items()}
+        boarding.levels = lv["model_boardings"]
+    else:
+        conversion = load_reference()["synthetic_base"]["total"] / boarding.levels["normal"]
+        totals = {level: conversion * riders for level, riders in boarding.levels.items()}
 
     output = ROOT / "data" / "forecast" / "demand_forecast.csv"
     with output.open("w", encoding="utf-8", newline="") as target:

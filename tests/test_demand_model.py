@@ -13,14 +13,15 @@ from jibeuro.reference import ROOT  # noqa: E402
 
 
 class DemandModelTest(unittest.TestCase):
-    def test_model_beats_baseline_and_keeps_plan_base(self):
+    def test_model_beats_baseline_and_sets_plan_base(self):
         d = service.demand_model()
         self.assertTrue(d["available"])
         v = d["validation"]
         self.assertTrue(d["accepted"])
         self.assertLess(v["model_mape_pct"], v["baseline_mape_pct"])
         self.assertAlmostEqual(v["baseline_mape_pct"], 5.11, places=2)   # 기준선
-        self.assertEqual(d["plan_base"], 53)                             # 편성 기준은 기획안 그대로
+        lv0 = d["levels"]                                                 # 편성 기준 = 모형 보통 승차 × 전환율
+        self.assertEqual(d["plan_base"], round(lv0["model_boardings"]["normal"] * lv0["conversion"]))
         self.assertNotIn("daily", d)                                     # 날짜별 표는 응답에 싣지 않음
         lv = d["levels"]["model_boardings"]
         self.assertLess(lv["low"], lv["normal"])
