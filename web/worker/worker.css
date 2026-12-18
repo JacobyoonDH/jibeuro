@@ -586,12 +586,13 @@ html.pc .land-hero .k { color: #FFB4A8; font-size: 15px; letter-spacing: .6px; m
 html.pc .land-hero h1 { font-size: 60px; line-height: 1.15; letter-spacing: -1.8px; margin: 0 0 36px; color: #fff; text-shadow: 0 4px 24px rgba(0, 0, 0, .45); }
 html.pc .land-hero h1 em { color: #FF8A78; }
 html.pc .land-hero .what { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 0; }
-html.pc .land-hero .what li {
-  flex-direction: column; gap: 12px; padding: 20px 18px; border-radius: 18px; color: rgba(255, 255, 255, .78); font-size: 14px; line-height: 1.55;
-  background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .16); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+html.pc .land-hero .what li { word-break: keep-all;
+  flex-direction: column; gap: 12px; padding: 20px 18px; border-radius: 18px; color: rgba(255, 255, 255, .92); font-size: 14px; line-height: 1.55;
+  background: rgba(12, 18, 40, .62); border: 1px solid rgba(255, 255, 255, .18); backdrop-filter: blur(18px) saturate(1.2); -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .35);   /* 뒤 배경 불빛이 밝아도 글자가 또렷하게 */
 }
 html.pc .land-hero .what li i { width: 40px; height: 40px; border-radius: 12px; font-size: 20px; background: rgba(255, 255, 255, .92); }
-html.pc .land-hero .what li b { color: #fff; font-size: 16px; margin-bottom: 4px; }
+html.pc .land-hero .what li b { color: #fff; font-size: 16px; line-height: 1.4; margin-bottom: 6px; word-break: keep-all; }   /* 소제목은 한 줄, 긴 것은 정해 둔 곳에서만 두 줄 */
 html.pc .land-login { display: block; background: #FFFDF9; border-radius: 26px; padding: 32px 30px 26px; box-shadow: 0 30px 80px rgba(0, 0, 0, .4); }
 html.pc .land-login::before { content: "시작하기"; display: block; font-size: 22px; font-weight: 800; letter-spacing: -.5px; color: var(--ink); margin-bottom: 18px; }
 @media (max-height: 760px) { html.pc .land-card { top: 96px; transform: translateX(-50%); } html.pc .land-hero h1 { font-size: 48px; margin-bottom: 24px; } }
@@ -620,3 +621,5 @@ html:not(.pc) #s-ride .grab::before { content: ""; position: absolute; left: -60
 html:not(.pc) #s-ride.sheet-down .sheet { top: calc(100% - 128px); overflow: hidden; }
 html:not(.pc) #s-ride.sheet-down .map { height: calc(100% - 104px); }
 html:not(.pc) #s-ride .sheet.dragging { transition: none; }
+
+br.pc-br { display: none; } html.pc br.pc-br { display: inline; }
