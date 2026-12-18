@@ -27,6 +27,25 @@ async function loadDemandModel() {
   try { C.dm = await API.get("/api/admin/demand_model"); } catch (e) { box.innerHTML = `<p class="muted">불러오지 못했어요: ${esc(e.message)}</p>`; return; }
   renderDemandModel();
 }
+function dmAssume(m, n) {
+  const a = m.assumptions, sp = m.supply;
+  if (!a) return "";
+  const lt = a.latent, dc = a.destination_check, MODE = ["도보", "차량", "일반버스", "지하철", "기타"];
+  const pmx = lt ? Math.max(...MODE.map((k) => lt.per_day[k] || 0)) : 1;
+  return `<div class="dm-grid">
+    <div><h4>승차를 신청으로 바꾸는 근거</h4>
+      <table class="dm-t">${a.conversion.map((c) => `<tr><td>${esc(c.label)}</td><td><b>× ${c.value}</b></td><td><small>${esc(c.basis)}</small></td></tr>`).join("")}
+      <tr class="sum"><td>합계</td><td><b>${(a.conversion_total * 100).toFixed(2)}%</b></td><td><small>가장 큰 가정은 셔틀 전환 10%예요. 시범 첫 주에 실제 신청으로 바로잡습니다.</small></td></tr></table></div>
+    ${lt ? `<div><h4>버스 승차는 수요의 하한</h4>
+      ${MODE.map((k) => `<div class="hbar ${k === "일반버스" ? "cov" : ""}"><span>${k === "차량" ? "택시·승용차" : k}</span><i style="width:${Math.round(100 * (lt.per_day[k] || 0) / pmx)}%"></i><em>${n(lt.per_day[k] || 0)}</em></div>`).join("")}
+      <p class="cap">동대문 6개 동에서 자정~새벽 4시에 출발하는 이동, 하루 평균(생활이동 OA-22657, ${lt.months.length}개월)</p>
+      <p class="note">같은 시간 택시·승용차 이동이 버스의 <b>${lt.vehicle_vs_bus}배</b>예요. 버스 승차는 버스가 있을 때 탄 사람만 세기 때문에 실제 수요보다 작게 잡혀요. 편성에는 버스 승차만 쓰고, 이 몫은 확장 여지로만 봐요.</p></div>` : ""}
+    <div><h4>귀가 방향과 공급 검증</h4>
+      ${dc ? `<p class="note">노선마다 승차·하차 합이 함께 맞도록 행렬을 맞추는 방법(IPF)으로 귀가 구를 다시 나눴어요. 생활이동 일반버스 도착 구와 비교하면 상관 <b>${dc.proportional.corr} → ${dc.ipf.corr}</b>, 분포 차이 <b>${dc.proportional.tvd} → ${dc.ipf.tvd}</b>로 더 가까워졌어요.</p>` : ""}
+      ${sp ? `<p class="note">${esc(sp.summary)}</p>` : ""}</div>
+  </div>`;
+}
+
 function renderDemandModel() {
   const m = C.dm, box = $("#dm");
   if (!m.available) { box.innerHTML = `<p class="muted">수요 모형 결과 파일이 없어요.</p>`; return; }
@@ -94,6 +113,7 @@ function renderDemandModel() {
       <tr><td>모형이 본 앞으로 12개월 (날짜별)</td><td>${n(lv.model_boardings.low)}</td><td>${n(lv.model_boardings.normal)}</td><td>${n(lv.model_boardings.high)}</td></tr>
       <tr><td>셔틀 신청으로 환산</td><td>${lv.model_requests.low}</td><td>${lv.model_requests.normal}</td><td>${lv.model_requests.high}</td></tr></table>
     ${m.workplace_share ? `<p class="note">승차 지점별 신청 비중은 동대문 20개 정류소 각각의 예측 승차를 가까운 승차 지점에 나눠 정했어요: ${Object.entries(m.workplace_share).map(([k, x]) => `${esc((WP(k) || {}).name || k)} <b>${Math.round(x * 100)}%</b>`).join(" · ")}</p>` : ""}
+    ${dmAssume(m, n)}
     <p class="muted small">편성과 예산은 기획안대로 보통 ${m.plan_base}건을 기준으로 둡니다. 신청 환산은 승차에 실제 인원 85%, 근로자 50%, 셔틀 전환 10%를 곱한 운영 가정이에요.</p>`;
   const ap = $("#dm-apply");
   if (ap) ap.onclick = () => { C.level = t.level; document.querySelectorAll("#level button").forEach((x) => x.classList.toggle("on", x.dataset.level === C.level)); load(); renderDemandModel(); toast(`수요 수준을 '${LV_KO[t.level]}'으로 바꿨어요`); };

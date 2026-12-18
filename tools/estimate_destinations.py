@@ -120,11 +120,12 @@ def main(raw=RAW, out=OUT):
     for g, v in sorted(by_gu.items(), key=lambda x: -x[1])[:10]:
         print(f"  {g:5s} {v / total:6.1%}")
     chk = validate(prop, by_gu)
+    check = CHECK if os.path.abspath(out) == os.path.abspath(OUT) else os.path.join(os.path.dirname(out), "ddm_destination_check.json")
     if chk:
-        with open(CHECK, "w", encoding="utf-8") as f:
+        with open(check, "w", encoding="utf-8") as f:
             json.dump(chk, f, ensure_ascii=False, indent=1)
         print(f"검증(생활이동 일반버스 도착 구, 중구·종로 제외): 상관 {chk['proportional']['corr']} → {chk['ipf']['corr']}, "
-              f"분포 차이 {chk['proportional']['tvd']} → {chk['ipf']['tvd']}  ({CHECK})")
+              f"분포 차이 {chk['proportional']['tvd']} → {chk['ipf']['tvd']}  ({check})")
     return by_gu
 
 

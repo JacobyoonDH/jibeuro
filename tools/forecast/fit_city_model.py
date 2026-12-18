@@ -456,11 +456,53 @@ def main():
     out["workplace_share"] = {k: round(v / tot_share, 4) for k, v in share.items()}
     out["stop_forecast"] = sorted(per_stop, key=lambda r: -r["forecast_per_day"])
     print("승차 지점별 비중: " + ", ".join(f"{k} {v:.0%}" for k, v in out["workplace_share"].items()))
+    out["assumptions"] = assumptions()
+    sup = supply_check()
+    if sup:
+        out["supply"] = sup
     if not args.no_write:
         OUT.parent.mkdir(parents=True, exist_ok=True)
         OUT.write_text(json.dumps(out, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         print("저장:", OUT.relative_to(ROOT))
     return out
+
+
+def assumptions():
+    """승차 → 신청 환산의 근거와, 버스 승차가 수요의 '하한'인 이유(생활이동 수단 비중), 귀가 방향 검증."""
+    out = {"conversion": [
+        {"key": "people", "value": 0.85, "label": "실제 인원",
+         "basis": "교통카드 승차 건에는 같은 사람의 환승·재승차가 섞여 있어 15%를 덜어냄(운영 가정)"},
+        {"key": "worker", "value": 0.50, "label": "야간 근로자 비중",
+         "basis": "서울시 2013 올빼미버스 이용자 조사에서 일반인·직장인 64.6% → 보수적으로 50%"},
+        {"key": "shuttle", "value": 0.10, "label": "셔틀로 옮겨 올 비율",
+         "basis": "가정. 시범 1주차 진술선호(SP) 조사와 실제 신청으로 바로잡음(김지윤 외 2024, 수요응답형 SP 조사 방식)"}],
+        "conversion_total": CONVERSION}
+    od = ROOT / "data" / "derived" / "ddm_od_by_gu.csv"
+    if od.exists():
+        mode, days = defaultdict(float), set()
+        for r in read(od):
+            mode[r["mode"]] += float(r["trips"])
+            days.add(r["ym"])
+        bus = mode.get("일반버스", 0) + mode.get("광역버스", 0)
+        nd = sum(days_in(int(m)) for m in days)
+        out["latent"] = {
+            "source": "OA-22657 수도권 생활이동, 동대문 6개 행정동 출발 00~04시",
+            "months": sorted(int(m) for m in days),
+            "per_day": {k: round(v / nd) for k, v in sorted(mode.items(), key=lambda x: -x[1])},
+            "vehicle_vs_bus": round(mode.get("차량", 0) / bus, 2) if bus else None,
+            "note": "버스 승차는 '버스가 있을 때 탄 사람'만 세므로 수요의 하한(Ma 외 2022, 피츠버그 초과 수요 연구). "
+                    "같은 시간 택시·승용차 이동이 버스의 몇 배인지로 잠재 수요의 폭을 보여 줌(편성에는 넣지 않음)."}
+    chk = ROOT / "data" / "derived" / "ddm_destination_check.json"
+    if chk.exists():
+        c = json.loads(chk.read_text(encoding="utf-8"))
+        out["destination_check"] = {k: c[k] for k in ("reference", "months", "proportional", "ipf")}
+    return out
+
+
+def supply_check():
+    """data/derived/night_runs_hub_monthly.csv(OA-21220 운행횟수)가 있으면 그 결과(tools/forecast/supply_check.py)를 붙임."""
+    p = ROOT / "data" / "forecast" / "supply_check.json"
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
 
 
 if __name__ == "__main__":
