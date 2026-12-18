@@ -106,7 +106,8 @@
         127.009214
       ],
       "loop_offset_min": 6,
-      "temporary": true
+      "temporary": true,
+      "depart_path": [[37.567853, 127.009214], [37.56664, 127.00804], [37.56612, 127.00748]]
     },
     {
       "id": "migliore_front",
