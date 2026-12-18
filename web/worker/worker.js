@@ -571,9 +571,16 @@ async function loadRide() {
       <div id="push-box"></div>
       ${walkCard(st.walk)}
       <div class="kv"><span>신청 번호</span><b>${a.id}</b><span>탈 회차</span><b>${a.run ? a.run + " 출발" : "-"}</b><span>출발지</span><b>${esc(a.origin ? a.origin.name : wp.name)}</b><span>퇴근 예정</span><b>${a.ready_time} (최대 대기 ${a.max_wait_min}분)</b>${a.place ? `<span>도착지</span><b>${esc(a.place.name)}</b>` : `<span>도착지</span><b>${esc(dest.name)}</b>`}${a.fare_est ? `<span>예상 요금</span><b>${won(a.fare_est)}</b>` : ""}<span>신청 방법</span><b>${a.via === "assistant" ? "AI 귀가비서" : "직접 입력"}</b></div>
+      <button class="btn btn-line btn-block" id="qr-wait">🎫 QR 승차권 확인</button>
       <div id="safe-box"></div>
       <button class="btn btn-line btn-block" id="cancel">신청 취소</button>`;
     $("#cancel").onclick = () => openCancel(id);
+    $("#qr-wait").onclick = async () => {   // 확정 전: 아직 QR이 없다고 안내. 그새 확정됐으면 화면을 새로 그려 QR을 보여 줌
+      let s2; try { s2 = await API.get("/api/applications/" + id); } catch { s2 = null; }
+      if (s2 && s2.status === "assigned" && !s2.noshow) { sh.dataset.key = ""; await loadRide(); toast("탑승이 확정됐어요. QR 승차권을 확인해 주세요"); showQR(id, s2); return; }
+      if (s2 && s2.status === "unassigned") { sh.dataset.key = ""; loadRide(); return; }
+      toast(`아직 탑승이 확정되지 않았어요. ${a.apply_deadline ? a.apply_deadline + " 마감 때 " : ""}운행이 확정되면 QR 승차권이 배정돼요`);
+    };
     renderPush();
     updateLive(id, m);
     return;

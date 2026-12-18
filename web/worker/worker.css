@@ -626,3 +626,7 @@ html:not(.pc) #s-ride.sheet-down .map { height: calc(100% - 104px); }
 html:not(.pc) #s-ride .sheet.dragging { transition: none; }
 
 br.pc-br { display: none; } html.pc br.pc-br { display: inline; }
+
+/* 알림 카드도 위아래 카드처럼 옅은 바탕색(켜짐 초록, 꺼짐 회색) */
+.push-card { background: #FAFAFC; border-color: var(--line); }
+.push-card.on { background: #F2FAF6; border-color: #D3EEDF; }   /* 아이콘 칸(연초록)은 그대로 보이게 카드는 그보다 옅게 */
