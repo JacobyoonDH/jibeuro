@@ -19,7 +19,7 @@
 <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
 <script src="/shared/device.js?v=1208r"></script>
 <link rel="stylesheet" href="/shared/base.css?v=1208r">
-<link rel="stylesheet" href="worker.css?v=1218e">
+<link rel="stylesheet" href="worker.css?v=1218p">
 </head>
 <body class="booting">
 <div class="night-bg" id="night-bg"><canvas id="night3d" aria-hidden="true"></canvas></div>
@@ -31,6 +31,7 @@
   </header>
   <div class="ext-bar" id="ext-bar" hidden>카카오톡 안에서 열려 있어요. 입력이 잘 안 보이면 <button type="button" id="ext-open">기본 브라우저로 열기</button></div>
   <form class="land-card" id="land-form" autocomplete="on">
+    <div class="land-hero">
     <p class="k">동대문 새벽 퇴근길 귀가</p>
     <h1>새벽 퇴근길,<br><em>집으로</em> 같이 가요</h1>
     <ul class="what">
@@ -38,6 +39,8 @@
       <li><i>🚐</i><span><b>끊기거나 오래 기다리면 합승 셔틀</b> 같은 방향 사람끼리 9인승으로 목적지 가까운 정류소까지</span></li>
       <li><i>🧾</i><span><b>요금은 거리만큼</b> 같은 길 택시보다 훨씬 싸게, 출발 20분 전에 탑승 확정</span></li>
     </ul>
+    </div>
+    <div class="land-login">
     <div id="land-guest">
       <button type="button" class="btn btn-primary btn-block" id="guest-btn">로그인 없이 바로 체험하기 →</button>
       <p class="land-or"><span>또는 내 번호로 시작하기</span></p>
@@ -49,6 +52,7 @@
     <p class="err" id="land-err"></p>
     <button class="btn btn-primary btn-block btn-quiet">집으로 시작하기 →</button>
     <p class="note">처음이면 이 번호와 PIN으로 바로 가입돼요. 예약해 두고 타지 않는 일을 막으려고 신청·탑승·취소를 한 사람 기준으로 기록해요.</p>
+    </div>
   </form>
 </section>
 <div class="boot" id="boot" aria-live="polite"><div class="logo">路</div><p>집으로 불러오는 중…</p></div>
@@ -63,7 +67,7 @@
      화면 스크립트가 아직 안 온 사이에 누르면 기억해 뒀다가 준비되는 대로 이어서 처리 */
   var off = false; try { off = localStorage.getItem("jb_open_demo") === "0"; } catch (e) {}
   var gb = document.getElementById("guest-btn");
-  if (off) { document.getElementById("land-guest").hidden = true; var sb = document.querySelector("#land-form > button.btn-primary"); if (sb) sb.classList.remove("btn-quiet"); }
+  if (off) { document.getElementById("land-guest").hidden = true; var sb = document.querySelector("#land-form .land-login > button.btn-primary"); if (sb) sb.classList.remove("btn-quiet"); }
   gb.onclick = function () { if (!window.__jbGuestReady) { window.__jbGuestWanted = true; gb.dataset.label = gb.dataset.label || gb.textContent; gb.textContent = "불러오는 중이에요…"; } };
   if (!t && !/login=/.test(location.hash)) { document.getElementById("landing").hidden = false; document.body.classList.add("landing-on"); document.body.classList.remove("booting"); }
 })();
@@ -99,20 +103,21 @@
       </button>
       <p class="hint">말하거나 채팅으로 적으면 AI 귀가비서가 아래 조건을 채워드려요</p>
       <div class="gap"></div>
+      <div class="col-in">
 
       <h2 class="sec">어디서 퇴근하세요?</h2>
       <div class="search-box"><span class="ic">⌕</span><input id="wp-q" type="search" autocomplete="off" placeholder="근무지·건물 검색 (예: 평화시장, 두타몰)"><button type="button" class="gps-btn" id="gps">⌖ 현재 위치</button></div>
       <div class="results" id="wp-results" hidden></div>
+      <div class="chips" id="wp-list"></div>
       <p class="gps-msg" id="gps-msg" hidden></p>
       <div class="origin-card" id="origin-card"></div>
-      <div class="chips" id="wp-list"></div>
 
       <h2 class="sec">어디로 가세요?</h2>
       <div class="search-box"><span class="ic">⌕</span><input id="dest-q" type="search" autocomplete="off" placeholder="집·동네 검색 (예: 왕십리역, 신설동)"></div>
       <div class="results" id="dest-results" hidden></div>
       <div class="bus-pick" id="dest-hint" hidden></div>
 
-      </div><div class="col-b">
+      </div></div><div class="col-b">
       <h2 class="sec">퇴근 예정 시각 <small class="muted" id="hours-hint"></small></h2>
       <div class="seg" id="time-list"></div>
       <div class="custom-time"><label for="time-custom">다른 시각</label><div class="tp"><input id="time-custom" inputmode="numeric" maxlength="5" placeholder="01:45" autocomplete="off" aria-label="퇴근 시각 직접 입력"><button type="button" id="time-pick" aria-label="시각 고르기"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></button><div class="tp-pop" id="time-pop" hidden></div></div></div>
@@ -188,10 +193,10 @@
 <script src="/vendor/leaflet/leaflet.js"></script>
 <script src="/config.js"></script>
 <script src="/shared/api.js?v=1217a"></script>
-<script src="/shared/map.js?v=1217a"></script>
+<script src="/shared/map.js?v=1218p"></script>
 <script src="/vendor/qrcode/qrcode.js"></script>
 <script src="push.js?v=1216e"></script>
-<script src="worker.js?v=1218e"></script>
+<script src="worker.js?v=1218p"></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module" src="scene3d.js?v=1218i"></script>
 </body>

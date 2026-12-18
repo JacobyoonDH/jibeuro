@@ -157,7 +157,7 @@ html.pc .voice-panel { margin-left: max(12px, calc(50% - 380px)); margin-right: 
 .sec-row { display: flex; align-items: center; justify-content: space-between; }
 .gps-btn { font-size: 13px; font-weight: 700; color: var(--blue); background: #EEF3FF; border-radius: 999px; padding: 6px 12px; }
 .gps-btn.busy { opacity: .6; }
-.gps-msg { margin: -2px 0 10px; font-size: 13px; line-height: 1.5; color: var(--ink2); background: var(--soft); border-radius: 10px; padding: 8px 12px; }
+.gps-msg { margin: 12px 0 0; font-size: 13px; line-height: 1.5; color: var(--ink2); background: var(--soft); border-radius: 10px; padding: 8px 12px; }
 .gps-msg.err { color: var(--red); background: var(--red-l); }
 .view-switch { text-align: center; margin: 22px 0 0; }
 .pc-only { display: none; }
@@ -205,7 +205,7 @@ html.pc .home-map { height: 260px; }
 .results button span { font-size: 12px; color: var(--gray); }
 .results .tag { float: right; font-size: 11px; font-weight: 700; color: var(--green); background: var(--green-l); border-radius: 999px; padding: 2px 8px; }
 .results .empty { padding: 10px 14px; font-size: 13px; color: var(--gray); }
-.origin-card { margin: 10px 0 0; font-size: 14px; line-height: 1.5; }
+.origin-card { margin: 12px 0 0; font-size: 14px; line-height: 1.5; }
 .origin-card:empty { display: none; }
 .origin-card .box { border-radius: 12px; padding: 10px 12px; background: var(--green-l); }
 .origin-card .box.out { background: var(--soft); }
@@ -571,3 +571,43 @@ html.pc .calc { border-radius: 22px; }
 /* PC: 귀가편 찾기 버튼은 화면 아래에 따라다니지 않고 오른쪽 입력 칸 안 제자리에 둠 */
 html.pc #s-home > .bottom { display: none; }
 html.pc .find-pc { margin-top: 28px; }
+
+/* ---------- PC 전용 배치 (휴대폰 화면은 그대로) ---------- */
+/* 첫 화면: 휴대폰에서는 감싼 칸이 없는 것처럼 두고, PC에서는 왼쪽 소개 + 오른쪽 로그인 두 단 */
+.land-hero, .land-login { display: contents; }
+html.pc .land-top { padding: 28px max(40px, calc(50% - 600px)); }
+html.pc .land-card {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -48%); margin: 0;
+  width: min(1200px, calc(100% - 80px)); padding: 0; background: none; box-shadow: none; border-radius: 0;
+  display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 72px; align-items: center;
+}
+html.pc .land-hero { display: block; color: #fff; }
+html.pc .land-hero .k { color: #FFB4A8; font-size: 15px; letter-spacing: .6px; margin-bottom: 14px; }
+html.pc .land-hero h1 { font-size: 60px; line-height: 1.15; letter-spacing: -1.8px; margin: 0 0 36px; color: #fff; text-shadow: 0 4px 24px rgba(0, 0, 0, .45); }
+html.pc .land-hero h1 em { color: #FF8A78; }
+html.pc .land-hero .what { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 0; }
+html.pc .land-hero .what li {
+  flex-direction: column; gap: 12px; padding: 20px 18px; border-radius: 18px; color: rgba(255, 255, 255, .78); font-size: 14px; line-height: 1.55;
+  background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .16); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+}
+html.pc .land-hero .what li i { width: 40px; height: 40px; border-radius: 12px; font-size: 20px; background: rgba(255, 255, 255, .92); }
+html.pc .land-hero .what li b { color: #fff; font-size: 16px; margin-bottom: 4px; }
+html.pc .land-login { display: block; background: #FFFDF9; border-radius: 26px; padding: 32px 30px 26px; box-shadow: 0 30px 80px rgba(0, 0, 0, .4); }
+html.pc .land-login::before { content: "시작하기"; display: block; font-size: 22px; font-weight: 800; letter-spacing: -.5px; color: var(--ink); margin-bottom: 18px; }
+@media (max-height: 760px) { html.pc .land-card { top: 96px; transform: translateX(-50%); } html.pc .land-hero h1 { font-size: 48px; margin-bottom: 24px; } }
+
+/* 신청 입력: 가운데에 지도를 크게 두고, 그 아래 입력 항목은 2단(왼쪽 출발지·목적지, 오른쪽 시각·찾기) */
+html.pc #s-home .scroll > .top, html.pc #s-home .scroll > .hello, html.pc #s-home .scroll > .home-sheet { max-width: 1080px; margin-left: auto; margin-right: auto; }
+html.pc .home-sheet { padding: 28px 40px 28px; counter-reset: jbstep; }
+html.pc .home-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 48px; align-items: start; }
+html.pc .home-cols > .col-a { display: contents; }
+html.pc .home-cols .home-map-card, html.pc .home-cols .ai-bar, html.pc .home-cols .hint { grid-column: 1 / -1; }
+html.pc .home-cols .col-in { grid-column: 1; }
+html.pc .home-cols .col-b { grid-column: 2; }
+html.pc .home-map-card { margin: 0 0 20px; border-radius: 20px; }
+html.pc .home-map { height: 440px; }
+html.pc .home-map-cap { padding: 12px 16px; font-size: 14px; }
+html.pc .home-sheet h2.sec { counter-increment: jbstep; display: flex; align-items: center; gap: 10px; font-size: 18px; margin-top: 32px; padding-top: 28px; border-top: 1px solid var(--line); }
+html.pc .home-sheet h2.sec::before { content: counter(jbstep); flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--ink); color: #fff; font-size: 14px; font-weight: 800; display: grid; place-items: center; }
+html.pc .home-sheet h2.sec small { margin-left: 4px; }
+html.pc .find-pc { margin-top: 32px; height: 60px; font-size: 19px; }

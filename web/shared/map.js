@@ -147,7 +147,7 @@
       },
       fit(paths, pad = 30) {
         const pts = paths.flat().filter(Boolean);
-        if (pts.length) map.fitBounds(L.latLngBounds(pts), { padding: Array.isArray(pad) ? pad : [pad, pad] });
+        if (pts.length) { map.stop(); map.fitBounds(L.latLngBounds(pts), { padding: Array.isArray(pad) ? pad : [pad, pad], animate: false }); }
         return api;
       },
       circle(coord, m) { L.circle(coord, { radius: m, weight: 1, color: "#2F5BEA", opacity: .5, fillOpacity: .08, interactive: false }).addTo(layer); return api; },

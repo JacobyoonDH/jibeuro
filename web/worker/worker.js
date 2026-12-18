@@ -490,7 +490,7 @@ function recCard(diag) {
   if (o.id === "walk_only" || !canShuttle(diag)) el.querySelector("[data-act=apply]").remove();
   return el;
 }
-// 음성 입력: 마이크를 눌렀을 때만 듣고, 듣는 동안 '듣고 있어요' 판을 띄움. 알아들은 말은 입력칸에만 넣어 확인 뒤 보내기
+// 음성 입력: 마이크를 눌렀을 때만 듣고, 듣는 동안 '듣고 있어요' 판을 띄움. 다 들으면 알아들은 말을 바로 보냄
 (function () {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const btn = $("#mic"), box = $("#chat-text"), panel = $("#voice-panel"), vt = $("#vp-text");
@@ -501,7 +501,7 @@ function recCard(diag) {
   rec.onresult = (e) => { said = Array.from(e.results).map((r) => r[0].transcript).join("").trim(); vt.textContent = said || "…"; vt.classList.toggle("idle", !said); };
   rec.onend = () => {
     on = false; show(false);
-    if (!cancelled && said) { box.value = (box.value.trim() ? box.value.trim() + " " : "") + said; box.focus(); toast("알아들은 말을 확인하고 보내기(↑)를 눌러 주세요"); }
+    if (!cancelled && said) { box.value = (box.value.trim() ? box.value.trim() + " " : "") + said; { const f = $("#chat-form"); f.requestSubmit ? f.requestSubmit() : f.dispatchEvent(new Event("submit", { cancelable: true })); } }   // 다 들으면 바로 보냄(보내기 버튼 다시 누를 필요 없음)
     else if (!cancelled) toast("말씀을 듣지 못했어요. 다시 눌러 말씀해 주세요");
   };
   rec.onerror = (e) => { if (e.error === "not-allowed" || e.error === "service-not-allowed") toast("마이크 사용을 허용해 주세요"); };
@@ -687,10 +687,10 @@ function locate(quiet) {
       drawHomeMap();
     } else if (near.d <= SERVICE_M * 1.5) {
       S.origin = { name: "현재 위치", coord: S.here, src: "gps" }; S.form.workplace_id = near.w.id; renderHome();
-      gpsMsg(`현재 위치에서 가장 가까운 상가는 ${near.w.name}(약 ${Math.round(near.d / 10) * 10}m)이에요${accTxt}.`);
+      gpsMsg(accTxt ? `위치 오차가 있어요${accTxt}. 다르면 상가를 직접 골라 주세요.` : "");   // 아래 출발지 카드가 같은 내용을 보여 줌
     } else {
       S.origin = { name: "현재 위치", coord: S.here, src: "gps" }; S.form.workplace_id = near.w.id; renderHome();
-      gpsMsg(`지금 위치는 동대문 운행 구역에서 약 ${(near.d / 1000).toFixed(1)}km 떨어져 있어요${accTxt}. 이 위치에서는 심야버스와 택시 요금을 비교해 드려요.`);
+      gpsMsg(accTxt ? `위치 오차가 있어요${accTxt}. 다르면 상가를 직접 골라 주세요.` : "");   // '운행 구역 밖' 안내는 출발지 카드 한 곳에만
     }
   }, (err) => {
     btns.forEach((b) => b && b.classList.remove("busy"));
@@ -900,12 +900,12 @@ function renderGuest() {
   const box = $("#land-guest"); if (!box) return;
   const on = !!(S.meta && S.meta.open_demo); box.hidden = !on;
   try { localStorage.setItem("jb_open_demo", on ? "1" : "0"); } catch (e) { /* 저장 못 해도 동작에는 지장 없음 */ }
-  const sub = document.querySelector("#land-form > button.btn-primary"); if (sub) sub.classList.toggle("btn-quiet", on);
+  const sub = document.querySelector("#land-form .land-login > button.btn-primary"); if (sub) sub.classList.toggle("btn-quiet", on);
   landFilled();
 }
 /* 번호와 PIN을 다 넣으면 '집으로 시작하기'를 강조색으로 */
 function landFilled() {
-  const f = $("#land-form"), sub = f && f.querySelector(":scope > button.btn-primary"); if (!sub) return;
+  const f = $("#land-form"), sub = f && f.querySelector(".land-login > button.btn-primary"); if (!sub) return;
   const ok = f.phone.value.replace(/\D/g, "").length >= 10 && /^\d{4}$/.test(f.pin.value);
   const guest = !$("#land-guest").hidden;
   sub.classList.toggle("btn-quiet", guest && !ok);
