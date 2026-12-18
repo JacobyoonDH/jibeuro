@@ -39,7 +39,7 @@ function dmAssume(m, n) {
     ${lt ? `<div><h4>버스 승차는 수요의 하한</h4>
       ${MODE.map((k) => `<div class="hbar ${k === "일반버스" ? "cov" : ""}"><span>${k === "차량" ? "택시·승용차" : k}</span><i style="width:${Math.round(100 * (lt.per_day[k] || 0) / pmx)}%"></i><em>${n(lt.per_day[k] || 0)}</em></div>`).join("")}
       <p class="cap">동대문 6개 동에서 자정~새벽 4시에 출발하는 이동, 하루 평균(생활이동 OA-22657, ${lt.months.length}개월)</p>
-      <p class="note">같은 시간 택시·승용차 이동이 버스의 <b>${lt.vehicle_vs_bus}배</b>예요. 버스 승차는 버스가 있을 때 탄 사람만 세기 때문에 실제 수요보다 작게 잡혀요. 편성에는 버스 승차만 쓰고, 이 몫은 확장 여지로만 봐요.</p></div>` : ""}
+      <p class="note">같은 시간 택시·승용차 이동이 버스의 <b>${lt.vehicle_vs_bus}배</b>예요${lt.sample_days ? ` (표본일 ${lt.sample_days.map((d) => d.vehicle_vs_bus + "배").join(" · ")})` : ""}. 버스 승차는 버스가 있을 때 탄 사람만 세기 때문에 실제 수요보다 작게 잡혀요. 편성에는 버스 승차만 쓰고, 이 몫은 확장 여지로만 봐요.</p></div>` : ""}
     <div><h4>귀가 방향과 공급 검증</h4>
       ${dc ? `<p class="note">노선마다 승차·하차 합이 함께 맞도록 행렬을 맞추는 방법(IPF)으로 귀가 구를 다시 나눴어요. 생활이동 일반버스 도착 구와 비교하면 상관 <b>${dc.proportional.corr} → ${dc.ipf.corr}</b>, 분포 차이 <b>${dc.proportional.tvd} → ${dc.ipf.tvd}</b>로 더 가까워졌어요.</p>` : ""}
       ${sp ? `<p class="note">${esc(sp.summary)}</p>` : ""}</div>

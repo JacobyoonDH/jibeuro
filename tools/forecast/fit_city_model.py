@@ -492,6 +492,14 @@ def assumptions():
             "vehicle_vs_bus": round(mode.get("차량", 0) / bus, 2) if bus else None,
             "note": "버스 승차는 '버스가 있을 때 탄 사람'만 세므로 수요의 하한(Ma 외 2022, 피츠버그 초과 수요 연구). "
                     "같은 시간 택시·승용차 이동이 버스의 몇 배인지로 잠재 수요의 폭을 보여 줌(편성에는 넣지 않음)."}
+    smp = ROOT / "data" / "derived" / "ddm_od_mode_sample_days.csv"
+    if "latent" in out and smp.exists():
+        by = defaultdict(lambda: defaultdict(float))
+        for r in read(smp):
+            by[r["date"]][r["mode"]] += float(r["trips"])
+        out["latent"]["sample_days"] = [
+            {"date": d, "vehicle_vs_bus": round(v["차량"] / (v["일반버스"] + v["광역버스"]), 2), "bus": round(v["일반버스"] + v["광역버스"]),
+             "vehicle": round(v["차량"])} for d, v in sorted(by.items())]
     chk = ROOT / "data" / "derived" / "ddm_destination_check.json"
     if chk.exists():
         c = json.loads(chk.read_text(encoding="utf-8"))
