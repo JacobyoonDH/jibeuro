@@ -10,7 +10,11 @@
   const iPadOS = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;  // iPad 는 PC 로 위장함 → 태블릿은 모바일 화면
   const coarseNarrow = matchMedia("(pointer: coarse)").matches && !matchMedia("(pointer: fine)").matches && Math.min(screen.width, screen.height) < 900;
   const detected = uaMobile || iPadOS || coarseNarrow ? "mobile" : "pc";
-  const view = saved || detected;
+  // 좁은 화면(휴대폰)에서는 PC 배치가 깨짐 → 기억된 'pc'나 사파리 '데스크탑 웹사이트 요청'으로 PC로 판단돼도 휴대폰 화면으로 보여 줌.
+  // 이번 주소에 ?view=pc 를 직접 붙인 경우만 예외.
+  const narrow = Math.min(screen.width || 9999, screen.height || 9999) < 700 || (window.innerWidth || 9999) < 700;
+  let view = saved || detected;
+  if (view === "pc" && narrow && q !== "pc") view = "mobile";
   document.documentElement.classList.add(view);
   // 카카오톡·네이버·인스타그램 등 앱 안 브라우저(안드로이드 WebView 포함)
   const inApp = /KAKAOTALK|NAVER\(inapp|Instagram|FBAN|FBAV|Line\/|DaumApps|; wv\)/i.test(ua);
