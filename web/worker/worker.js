@@ -738,6 +738,7 @@ $("#dest-q").addEventListener("input", (e) => searchDest(e.target.value));
 
 /* ---------------- PC / 모바일 ---------------- */
 function renderDeviceBits() {
+  const fp = $("#find-pc"); if (fp) fp.onclick = () => $("#find").click();
   const sw = $("#view-switch");
   sw.textContent = JBDevice.isPC ? "모바일 화면으로 보기" : "PC 화면으로 보기";
   sw.onclick = () => JBDevice.switchTo(JBDevice.isPC ? "mobile" : "pc");
