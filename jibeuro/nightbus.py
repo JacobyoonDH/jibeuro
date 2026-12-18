@@ -157,6 +157,27 @@ def _shape(route):
     return pts, idx
 
 
+def _smooth(line):
+    """노선 모양 자료에 섞인 작은 되돌이(모퉁이에서 몇 m 나갔다 돌아오는 점)와 겹친 점을 걷어 냄.
+    60m 안쪽으로 나갔다가 8m 안으로 되돌아오는 구간만 지우므로 실제 회차 구간은 그대로 남음."""
+    out, i, n = [], 0, len(line)
+    while i < n:
+        p = line[i]
+        if out and _d(out[-1], p) < 1:
+            i += 1
+            continue
+        out.append(p)
+        run, cut, j = 0.0, None, i + 1
+        while j < n and run <= 60:
+            run += _d(line[j - 1], line[j])
+            gap = _d(p, line[j])
+            if j > i + 1 and run <= 60 and gap <= 8 and run > 2 * gap + 10:
+                cut = j
+            j += 1
+        i = cut if cut else i + 1
+    return out
+
+
 def road(route, a, b):
     """정류소 a → b 구간의 실제 노선 모양(없거나 맞지 않으면 None). 양 끝은 정류소 좌표."""
     sh = _shape(route)
@@ -172,7 +193,7 @@ def road(route, a, b):
     straight = rt["cum"][b] - rt["cum"][a]
     if length > straight * 1.8 + 400 or length < straight * 0.6:
         return None
-    return [list(p) for p in line]
+    return [list(p) for p in _smooth(line)]
 
 
 @lru_cache(maxsize=1)

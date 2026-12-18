@@ -288,7 +288,7 @@ function renderOpt() {
   btn.disabled = !o.available || closed;
   const dc = $("#drop-card"), dr = dropOf(o);
   dc.hidden = !(o.available && dr);
-  if (!dc.hidden) dc.innerHTML = `<div class="pin">📍</div><div><small>예상 하차 정류소</small><b>${esc(dr.stop)}</b><p>${dr.walk ? `내려서 ${esc(dr.to)}까지 걸어서 ${dr.walk}분 · ` : ""}${diag.run ? `${diag.run} 출발 회차 · ` : ""}${o.arrive} 도착 예정</p><p class="muted">최종 하차 정류소는 출발 20분 전 확정 때 알려드려요.</p></div>`;
+  if (!dc.hidden) dc.innerHTML = `<div class="pin">${STOP_SVG}</div><div><small>예상 하차 정류소</small><b>${esc(dr.stop)}</b><p>${dr.walk ? `내려서 ${esc(dr.to)}까지 걸어서 ${dr.walk}분 · ` : ""}${diag.run ? `${diag.run} 출발 회차 · ` : ""}${o.arrive} 도착 예정</p><p class="muted">최종 하차 정류소는 출발 20분 전 확정 때 알려드려요.</p></div>`;
   drawLegs(S.maps.diag, o, diag.query);
 }
 $("#opt-tabs").addEventListener("click", (e) => { const b = e.target.closest("[data-opt]"); if (b && !b.disabled) { S.opt = b.dataset.opt; renderOpt(); } });
@@ -508,7 +508,7 @@ async function loadRide() {
     m.clear(); drawWalk(m, st.walk, "승차 예정");
     sh.innerHTML = `<div class="grab"></div><span class="pill pill-orange">운행 확정 대기</span>
       <div class="state-box" style="background:var(--soft)"><h2>신청이 접수됐어요</h2><p>${a.apply_deadline ? `<b>${a.apply_deadline}</b> 신청 마감(출발 20분 전)` : "회차 마감"} 때 신청을 모아 운행을 확정하면, 이 화면에 탑승 확정과 승차 시각·장소·내리는 정류소·요금이 표시돼요. 화면을 열어 두면 자동으로 새로 고쳐요.</p></div>
-      ${a.drop_est ? `<div class="drop-card"><div class="pin">📍</div><div><small>예상 하차 정류소</small><b>${esc(a.drop_est)}</b><p>${a.place ? `${esc(a.place.name)} 근처 · ` : ""}확정 때 최종 하차 정류소를 알려드려요</p></div></div>` : ""}
+      ${a.drop_est ? `<div class="drop-card"><div class="pin">${STOP_SVG}</div><div><small>예상 하차 정류소</small><b>${esc(a.drop_est)}</b><p>${a.place ? `${esc(a.place.name)} 근처 · ` : ""}확정 때 최종 하차 정류소를 알려드려요</p></div></div>` : ""}
       <div id="push-box"></div>
       ${walkCard(st.walk)}
       <div class="kv"><span>신청 번호</span><b>${a.id}</b><span>탈 회차</span><b>${a.run ? a.run + " 출발" : "-"}</b><span>출발지</span><b>${esc(a.origin ? a.origin.name : wp.name)}</b><span>퇴근 예정</span><b>${a.ready_time} (최대 대기 ${a.max_wait_min}분)</b>${a.place ? `<span>도착지</span><b>${esc(a.place.name)}</b>` : `<span>도착지</span><b>${esc(dest.name)}</b>`}${a.fare_est ? `<span>예상 요금</span><b>${won(a.fare_est)}</b>` : ""}<span>신청 방법</span><b>${a.via === "assistant" ? "AI 귀가비서" : "직접 입력"}</b></div>
@@ -703,6 +703,8 @@ async function loadMeta() {
 })();
 
 
+/* 하차 정류소 카드 아이콘: 정류소 표지판(흰 선) */
+const STOP_SVG = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="10" rx="2.5"/><path d="M9 7h6M9 10h3M12 13v8M8.5 21h7"/></svg>';
 /* ---------------- 운영 시각 · 오늘 밤 회차 ---------------- */
 function setClock(c) { S.clockBase = toMin(c.now); S.clockAt = Date.now(); S.clockCustom = c.custom; renderClock(); }
 function addMin(hhmm, d) { const m = (toMin(hhmm) + d + 1440) % 1440; return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; }
@@ -999,7 +1001,7 @@ async function openConfirm(diag, optId, via, done, fail) {
   const o = diag.options.find((x) => x.id === optId) || {}, dr = dropOf(o), q = diag.query;
   const fare = o.total_fare ?? o.fare;
   const bg = modal(`<div class="confirm"><p class="k">신청 전에 확인해 주세요</p><h2>${diag.run ? `${diag.run} 출발` : ""} 합승 셔틀</h2>
-    ${dr ? `<div class="drop-card"><div class="pin">📍</div><div><small>예상 하차 정류소</small><b>${esc(dr.stop)}</b><p>${dr.walk ? `${esc(dr.to)}까지 걸어서 ${dr.walk}분 · ` : ""}${o.arrive} 도착 예정</p></div></div>` : ""}
+    ${dr ? `<div class="drop-card"><div class="pin">${STOP_SVG}</div><div><small>예상 하차 정류소</small><b>${esc(dr.stop)}</b><p>${dr.walk ? `${esc(dr.to)}까지 걸어서 ${dr.walk}분 · ` : ""}${o.arrive} 도착 예정</p></div></div>` : ""}
     <div class="sum"><span>퇴근</span><b>${q.ready_time} · ${esc(diag.origin ? diag.origin.name : wpById(q.workplace_id).name)}</b>
       <span>신청 마감</span><b>${diag.apply_deadline || "-"} (출발 ${S.meta.service.apply_deadline_before_run_min}분 전, 이때 탑승 확정 알림)</b>
       <span>예상 요금</span><b>${won(fare)}${diag.taxi ? ` <span class="muted">· 같은 길 택시 약 ${won(diag.taxi.fare)}</span>` : ""}</b></div>
