@@ -121,6 +121,8 @@
     L.tileLayer(TILE, { maxZoom: 19, subdomains: "abcd", attribution: ATTR }).addTo(map);
     if (map.zoomControl) map.zoomControl.setPosition("topright");
     const layer = L.layerGroup().addTo(map);
+    let lastFit = null, moved = false;
+    map.on("dragstart", () => { moved = true; });
     const api = {
       map, engine: "leaflet",
       clear() { layer.clearLayers(); return api; },
@@ -147,12 +149,12 @@
       },
       fit(paths, pad = 30) {
         const pts = paths.flat().filter(Boolean);
-        if (pts.length) { map.stop(); map.fitBounds(L.latLngBounds(pts), { padding: Array.isArray(pad) ? pad : [pad, pad], animate: false }); }
+        if (pts.length) { lastFit = [paths, pad]; moved = false; map.stop(); map.fitBounds(L.latLngBounds(pts), { padding: Array.isArray(pad) ? pad : [pad, pad], animate: false }); }
         return api;
       },
       circle(coord, m) { L.circle(coord, { radius: m, weight: 1, color: "#2F5BEA", opacity: .5, fillOpacity: .08, interactive: false }).addTo(layer); return api; },
       onClick(fn) { map.on("click", (e) => fn([e.latlng.lat, e.latlng.lng])); return api; },
-      invalidate() { setTimeout(() => map.invalidateSize(), 50); return api; },
+      invalidate() { setTimeout(() => { map.invalidateSize(); if (lastFit && !moved) api.fit(...lastFit); }, 50); return api; },   // 크기가 바뀌면 마지막 맞춤을 다시(손으로 옮겼으면 그대로)
       center(c, level = 5) { map.setView(c, Math.max(10, 19 - level)); return api; },
       mover(key, coord, html) {
         movers[key] = movers[key] || L.marker(coord || [0, 0], { interactive: false, zIndexOffset: 900 });

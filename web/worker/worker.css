@@ -611,3 +611,12 @@ html.pc .home-sheet h2.sec { counter-increment: jbstep; display: flex; align-ite
 html.pc .home-sheet h2.sec::before { content: counter(jbstep); flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--ink); color: #fff; font-size: 14px; font-weight: 800; display: grid; place-items: center; }
 html.pc .home-sheet h2.sec small { margin-left: 4px; }
 html.pc .find-pc { margin-top: 32px; height: 60px; font-size: 19px; }
+
+/* 귀가편 화면(휴대폰): 아래 안내 시트를 끌어 내리면 접히고(지도 크게), 다시 끌어 올리면 펼쳐짐 */
+html:not(.pc) #s-ride .sheet { transition: top .28s ease; touch-action: pan-y; }
+html:not(.pc) #s-ride .map { transition: height .28s ease; }
+html:not(.pc) #s-ride .grab { position: relative; cursor: grab; }
+html:not(.pc) #s-ride .grab::before { content: ""; position: absolute; left: -60px; right: -60px; top: -14px; bottom: -14px; }   /* 잡기 쉬운 넓은 손잡이 */
+html:not(.pc) #s-ride.sheet-down .sheet { top: calc(100% - 128px); overflow: hidden; }
+html:not(.pc) #s-ride.sheet-down .map { height: calc(100% - 104px); }
+html:not(.pc) #s-ride .sheet.dragging { transition: none; }

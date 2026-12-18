@@ -635,6 +635,9 @@ def llm_check():
     return out
 
 
+HERE_RE = re.compile(r"(현|지금|내|현재)\s*위치|여기서|여기에서|^\s*여기\s*$")
+
+
 def assistant(body: dict):
     ref = _ref()
     if not isinstance(body, dict):
@@ -644,8 +647,18 @@ def assistant(body: dict):
     for k in ("workplace_id", "destination_id", "ready_time"):
         if k in ctx and not isinstance(ctx[k], str):
             ctx.pop(k)
+    if "origin" in ctx:   # 앞에서 받은 출발지(현재 위치)는 형식이 맞을 때만 이어 씀
+        ctx["origin"] = lastmile.parse_place(ctx["origin"])
+        if not ctx["origin"]:
+            ctx.pop("origin")
     text = str(body.get("text") or "")[:300]   # 긴 글은 앞부분만 (장소 찾기 정규식이 느려지지 않게)
     text, heard = hangul_keys.fix(text)   # 영문 자판 상태로 친 한글('wlqrkffo' → '집갈래')
+    here = lastmile.parse_place(body.get("here")) if HERE_RE.search(text) else None
+    if here:   # '현 위치'라고 하면 화면이 보낸 GPS 좌표를 출발지로, 가장 가까운 상가를 승차 기준으로
+        here["name"] = "현재 위치"
+        near = min(ref["workplaces"], key=lambda w: lastmile.dist_m(here["coord"], w["coord"]))
+        body["_here"] = {"origin": here, "workplace_id": near["id"], "wp": near["name"],
+                         "m": lastmile.dist_m(here["coord"], near["coord"])}
     out = _assistant(body, ref, ctx, text)
     if heard:
         out["heard"] = text
@@ -674,6 +687,21 @@ def _assistant(body, ref, ctx, text):
     merged = {**ctx, **res.fields, **extra}
     if res.fields.get("destination_id") and not extra:
         merged.pop("place", None)   # 방향을 새로 말하면 예전 도착지는 버림
+    here = body.get("_here")
+    if here:
+        merged.update(origin=here["origin"], workplace_id=here["workplace_id"])
+        res.fields["workplace_id"] = here["workplace_id"]
+        if res.intent in ("unknown", "trip", None):
+            res.intent = "trip"
+            res.missing = [f for f in ("workplace_id", "ready_time", "destination_id") if not merged.get(f) and not (f == "destination_id" and merged.get("place"))]
+            far = here["m"] > PILOT_RADIUS_M
+            lead = (f"현재 위치를 출발지로 넣었어요. 동대문 운행 구역에서 약 {here['m'] / 1000:.1f}km 떨어져 있어요." if far
+                    else f"현재 위치를 출발지로 넣었어요(가장 가까운 상가 {here['wp']}, 약 {round(here['m'] / 10) * 10}m).")
+            names = {"ready_time": "퇴근 시각", "destination_id": "가실 곳"}
+            res.reply = f"{lead} {', '.join(names[f] for f in res.missing if f in names)}도 알려 주세요." if res.missing else ""
+            body["_here_lead"] = lead
+    elif res.fields.get("workplace_id") and res.fields["workplace_id"] != ctx.get("workplace_id"):
+        merged.pop("origin", None)   # 근무지를 새로 말하면 앞의 현재 위치는 버림
     out = {"parse": to_dict(res), "context": merged, "diagnosis": None}
     hours = ref["service"].get("service_hours") or ["00:00", "04:30"]
     rt = merged.get("ready_time")
@@ -694,6 +722,8 @@ def _assistant(body, ref, ctx, text):
         if not res.reply:
             said = parser.explain(text, diag, wp, history) if hasattr(parser, "explain") else None
             res.reply = said or f"{wp} 기준으로 찾아봤어요. {diag['message']}"
+            if body.get("_here_lead"):
+                res.reply = body["_here_lead"] + " " + res.reply
             why = (diag.get("far_shuttle") or diag.get("no_shuttle") or {}).get("message")
             if why and not said:
                 res.reply += " " + why
@@ -768,7 +798,8 @@ def apply(body: dict, token: str = None, require_login: bool = False, user_id: s
         rec.update(user_id=user["id"] if user else None, service_date=sd, run=run,
                    apply_deadline=diag.get("apply_deadline"),
                    fare_est=(opt or {}).get("total_fare", (opt or {}).get("fare")),
-                   drop_est=((opt or {}).get("final") or {}).get("drop"), auto=bool(body.get("auto")))
+                   drop_est=((opt or {}).get("final") or {}).get("drop"), auto=bool(body.get("auto")),
+                   ride_path=_ride_path(opt))
         st["applications"].append(rec)
         if user:   # 알림을 켜 둔 사람에게 접수 알림(정기 신청으로 자동 접수된 것도 포함)
             push.send_many(st, [(user["id"], _apply_message(rec))], _push_gone)
@@ -1060,6 +1091,20 @@ def assign_chance(body: dict):
     return {"level": "low", "label": "배정 가능성 낮음",
             "message": f"{why} 지금은 배정이 어려워 보여요. 미편성되면 심야버스 경로와 같은 방향 택시 합승을 바로 안내해 드려요." if why else
                        "지금은 배정이 어려워 보여요. 미편성되면 심야버스 경로와 같은 방향 택시 합승을 바로 안내해 드려요."}
+
+
+def _ride_path(opt, keep=160):
+    """신청 때 안내한 셔틀 예상 운행 동선(승차 지점 → 예상 하차 정류소). 확정 대기 화면 지도에 그림."""
+    pts = []
+    for l in (opt or {}).get("legs") or []:
+        if l.get("kind") in ("shuttle", "drive") and len(l.get("path") or []) >= 2:
+            pts += [[round(c[0], 6), round(c[1], 6)] for c in l["path"]]
+    if len(pts) < 2:
+        return None
+    if len(pts) > keep:   # 상태 파일이 커지지 않게 점을 솎음(양 끝은 그대로)
+        step = (len(pts) - 1) / (keep - 1)
+        pts = [pts[round(i * step)] for i in range(keep)]
+    return pts
 
 
 def application_status(app_id: str):

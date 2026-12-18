@@ -417,6 +417,16 @@ function josaRo(t) {   // 받침에 맞춰 '로/으로'
   const j = (c.charCodeAt(0) - 0xAC00) % 28;
   return j === 0 || j === 8 ? "로" : "으로";
 }
+const HERE_RE = /(현|지금|내|현재)\s*위치|여기서|여기에서|^\s*여기\s*$/;
+function hereCoord() {   // 대화에서 '현 위치'라고 했을 때: 최근(2분 안) 받은 위치가 있으면 그걸, 없으면 새로 받음
+  if (S.here && S.hereAt && Date.now() - S.hereAt < 120000 && !(S.hereAcc > ROUGH_M)) return Promise.resolve(S.here);
+  if (!navigator.geolocation || !window.isSecureContext) { addMsg("이 화면에서는 현재 위치를 받을 수 없어요. 근무지 이름을 말씀해 주세요."); return Promise.resolve(null); }
+  return new Promise((ok) => navigator.geolocation.getCurrentPosition((pos) => {
+    S.here = [pos.coords.latitude, pos.coords.longitude]; S.hereAcc = pos.coords.accuracy || null; S.hereAt = Date.now();
+    if (S.hereAcc > ROUGH_M) { addMsg("위치가 대략적이라(와이파이·GPS 꺼짐) 출발지로 쓰기 어려워요. 근무지 이름을 말씀해 주세요."); ok(null); } else ok(S.here);
+  }, (err) => { addMsg(err.code === 1 ? "위치 권한이 꺼져 있어요. 브라우저 설정에서 위치를 허용하거나 근무지 이름을 말씀해 주세요." : "위치를 확인하지 못했어요. 근무지 이름을 말씀해 주세요."); ok(null); },
+  { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }));
+}
 async function send(text) {
   if (S.sending) return;   // 답을 기다리는 동안 겹쳐 보내지 않음
   S.sending = true;
@@ -431,7 +441,8 @@ async function send1(text) {
                 setTimeout(() => { typing.textContent = "귀가편을 계산하고 있어요. 조금만 기다려 주세요…"; }, 6000)];
   const quiet = () => slow.forEach(clearTimeout);
   try {
-    const r = await API.post("/api/assistant", { text, context: S.chatCtx, history: S.chatLog.slice(-8) });
+    const here = HERE_RE.test(text) ? await hereCoord() : null;   // '현 위치'라고 하면 GPS 좌표를 같이 보냄
+    const r = await API.post("/api/assistant", { text, context: S.chatCtx, history: S.chatLog.slice(-8), ...(here ? { here: { name: "현재 위치", coord: here } } : {}) });
     quiet(); typing.remove();
     const p = r.parse;
     if (r.heard) {   // 영문 자판 상태로 친 한글을 바꿔 읽었을 때: 내 말풍선을 한글로 고치고 한 줄로 알림
@@ -446,8 +457,10 @@ async function send1(text) {
     }
     if (p.intent === "alternatives") { if (S.lastDiag) showDiag(S.lastDiag); else addMsg("먼저 퇴근 시각과 가실 곳을 알려 주세요."); return; }
     S.chatCtx = r.context; renderQuick();
-    const { place, ...rest } = r.context || {};
+    const { place, origin, ...rest } = r.context || {};
     Object.assign(S.form, rest);
+    if (origin && origin.coord) S.origin = { name: origin.name, coord: origin.coord, src: "gps", chat: true };
+    else if (S.origin && S.origin.chat) S.origin = null;   // 대화에서 근무지를 새로 말하면 앞의 현재 위치는 버림
     if (place) { S.destPlace = place; $("#dest-q").value = place.name; } else if (rest.destination_id && !place) S.destPlace = null;
     renderHome();
     if (p.reply) addMsg(esc(p.reply));
@@ -544,7 +557,14 @@ async function loadRide() {
   if (prev === "waiting" && st.status !== "waiting" && !st.noshow) rideBanner(st);   // 화면을 열어 둔 채 운행이 확정된 순간
 
   if (st.status === "waiting") {
-    m.clear(); drawWalk(m, st.walk, "승차 예정");
+    m.clear();
+    const rp = a.ride_path && a.ride_path.length > 1 ? a.ride_path : null;
+    if (rp) {   // 승차 뒤 예상 셔틀 운행 동선(확정 때 같은 방향 사람에 따라 조금 달라질 수 있음)
+      m.line(rp, { color: "#0F9F6E", weight: 5 });
+      const end = rp[rp.length - 1]; m.dot(end, "gray"); m.label(end, `🚐 ${esc(a.drop_est || "예상 하차")}`, "dark");
+    }
+    drawWalk(m, st.walk, "승차 예정");
+    if (rp) m.fit([rp, ...(st.walk && st.walk.path ? [st.walk.path] : [])], [36, 60]);   // 걷는 길 + 셔틀 동선이 함께 보이게
     sh.innerHTML = `<div class="grab"></div><span class="pill pill-orange">운행 확정 대기</span>
       <div class="state-box" style="background:var(--soft)"><h2>신청이 접수됐어요</h2><p>${a.apply_deadline ? `<b>${a.apply_deadline}</b> 신청 마감(출발 20분 전)` : "회차 마감"} 때 신청을 모아 운행을 확정하면, 이 화면에 탑승 확정과 승차 시각·장소·내리는 정류소·요금이 표시돼요. 화면을 열어 두면 자동으로 새로 고쳐요.</p></div>
       ${a.drop_est ? `<div class="drop-card"><div class="pin">${STOP_SVG}</div><div><small>예상 하차 정류소</small><b>${esc(a.drop_est)}</b><p>${a.place ? `${esc(a.place.name)} 근처 · ` : ""}확정 때 최종 하차 정류소를 알려드려요</p></div></div>` : ""}
@@ -676,7 +696,7 @@ function locate(quiet) {
   const btns = [$("#gps")]; btns.forEach((b) => b && b.classList.add("busy")); if (!quiet) gpsMsg("현재 위치를 확인하는 중이에요…");
   navigator.geolocation.getCurrentPosition((pos) => {
     btns.forEach((b) => b && b.classList.remove("busy"));
-    S.here = [pos.coords.latitude, pos.coords.longitude]; S.hereAcc = pos.coords.accuracy || null;
+    S.here = [pos.coords.latitude, pos.coords.longitude]; S.hereAcc = pos.coords.accuracy || null; S.hereAt = Date.now();
     const near = nearestWp(S.here), rough = S.hereAcc > ROUGH_M;
     const accTxt = S.hereAcc > 200 ? ` (오차 약 ${S.hereAcc >= 1000 ? (S.hereAcc / 1000).toFixed(S.hereAcc >= 10000 ? 0 : 1) + "km" : Math.round(S.hereAcc) + "m"})` : "";
     if (quiet) {   // 처음 들어왔을 때: 내 위치만 지도에 보여 주고 출발지는 정하지 않음
@@ -1144,3 +1164,39 @@ function openKakaoDirections(mode = "traffic") {
   if (/KAKAOTALK|; wv\)|NAVER|Instagram|FBAN|Line\//i.test(navigator.userAgent)) location.href = url;
   else { const w = window.open(url, "_blank"); if (w) w.opener = null; else location.href = url; }
 }
+
+/* 귀가편 화면(휴대폰) 아래 시트: 손잡이를 끌거나, 맨 위에서 아래로 끌면 접고, 접힌 상태에서 위로 끌면 펼침. 손잡이를 누르면 접기·펼치기 */
+(function () {
+  const scr = $("#s-ride"), sh = $("#ride-sheet"); if (!scr || !sh) return;
+  let y0 = null, dy = 0, fromGrab = false;
+  const isPc = () => document.documentElement.classList.contains("pc");
+  const set = (down) => {
+    scr.classList.toggle("sheet-down", down);
+    if (!down) sh.scrollTop = 0;
+    setTimeout(() => S.maps.ride && S.maps.ride.invalidate(), 300);
+  };
+  sh.addEventListener("touchstart", (e) => {
+    if (isPc() || e.touches.length !== 1) return;
+    fromGrab = !!e.target.closest(".grab");
+    if (!fromGrab && !scr.classList.contains("sheet-down") && sh.scrollTop > 0) return;   // 안내를 읽으며 스크롤하는 중이면 그대로
+    y0 = e.touches[0].clientY; dy = 0;
+  }, { passive: true });
+  sh.addEventListener("touchmove", (e) => {
+    if (y0 == null) return;
+    dy = e.touches[0].clientY - y0;
+    const down = scr.classList.contains("sheet-down");
+    if ((!down && dy > 0) || (down && dy < 0)) {
+      if (e.cancelable) e.preventDefault();
+      sh.classList.add("dragging"); sh.style.transform = `translateY(${down ? Math.max(dy, -280) : dy}px)`;
+    } else if (!fromGrab) { y0 = null; sh.classList.remove("dragging"); sh.style.transform = ""; }
+  }, { passive: false });
+  sh.addEventListener("touchend", () => {
+    if (y0 == null) return;
+    const down = scr.classList.contains("sheet-down");
+    sh.classList.remove("dragging"); sh.style.transform = ""; y0 = null;
+    if (!down && dy > 70) set(true);
+    else if (down && dy < -40) set(false);
+    else if (fromGrab && Math.abs(dy) < 6) set(!down);   // 손잡이를 톡 누름
+  });
+  sh.addEventListener("click", (e) => { if (!isPc() && e.target.closest(".grab") && !("ontouchstart" in window)) set(!scr.classList.contains("sheet-down")); });
+})();
