@@ -1,11 +1,15 @@
 name: warmup
-# 시연 전 수동 실행: Render 무료 서버가 잠들지 않게 정해진 시간 동안 5분마다 깨워 둡니다.
-# 본선(2026-12-19): 제출 마감 07:00 뒤에는 배포를 바꿀 수 없고, 서버가 잠들면 저장 기록이 지워지므로
-# 05:30부터 5시간, 10:00부터 5시간 자동으로 깨워 둠(1차 투표 08:00~09:50, 발표 10:00~12:15). 예약 실행은 몇 분 늦을 수 있음.
+# Render 무료 서버가 잠들지 않게 깨워 둡니다(서버가 잠들면 저장 기록이 지워짐).
+# 본선(2026-12-19): 제출 마감 07:00 뒤에는 배포를 바꿀 수 없으므로 예약으로만 돌립니다.
+#  - 07:00부터 20:50까지 10분마다 한 번씩 깨움
+#  - 예약 실행은 몇 분 늦거나 건너뛸 수 있어, 05:30과 10:00에 5시간짜리 연속 실행(5분 간격)도 함께 둠
+# 수동 실행: 정해진 시간 동안 5분마다 깨움.
 on:
   schedule:
-    - cron: "30 20 18 12 *"   # 12/19 05:30 KST
-    - cron: "0 1 19 12 *"     # 12/19 10:00 KST
+    - cron: "*/10 22-23 18 12 *"   # 12/19 07:00~08:50 KST, 10분마다
+    - cron: "*/10 0-11 19 12 *"    # 12/19 09:00~20:50 KST, 10분마다
+    - cron: "30 20 18 12 *"        # 12/19 05:30 KST부터 5시간 연속
+    - cron: "0 1 19 12 *"          # 12/19 10:00 KST부터 5시간 연속
   workflow_dispatch:
     inputs:
       hours:
@@ -20,8 +24,10 @@ jobs:
         env:
           BASE: https://jibeuro-api.onrender.com
           HOURS: ${{ inputs.hours || '5' }}
+          ONCE: ${{ github.event_name == 'schedule' && startsWith(github.event.schedule, '*/10') }}
         run: |
           n=$(( ${HOURS:-3} * 12 )); [ $n -gt 60 ] && n=60
+          [ "$ONCE" = "true" ] && n=1
           body='{"workplace_id":"doota","ready_time":"02:00","destination_id":"wangsimni","place":{"name":"왕십리역","coord":[37.5612,127.0371]}}'
           for i in $(seq 1 $n); do
             code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 90 "$BASE/api/health" || echo 000)
