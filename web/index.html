@@ -1,6 +1,103 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>집으로</title>
-<meta http-equiv="refresh" content="0; url=/worker/">
-<script>location.replace("/worker/" + location.hash);</script>
-</head><body style="background:#0B0C12"></body></html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14131C">
+<meta name="color-scheme" content="only light">
+<title>집으로 · 새벽 퇴근길 귀가</title>
+<link rel="icon" type="image/png" href="/worker/media/icon-192.png">
+<link rel="apple-touch-icon" href="/worker/media/icon-192.png">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" media="print" onload="this.media='all'">
+<script src="/shared/device.js?v=1218s"></script>
+<style>
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+body { font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  color: #fff; background: #070A16; -webkit-font-smoothing: antialiased; word-break: keep-all; }
+.bg { position: fixed; inset: 0; z-index: 0; background: #070A16 url("/worker/media/night-river-wide.jpg?v=1218i") 60% 45% / cover no-repeat; }
+.bg::after { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(90deg, rgba(7, 10, 22, .55) 0%, rgba(7, 10, 22, .3) 45%, rgba(7, 10, 22, 0) 75%), linear-gradient(180deg, rgba(7, 10, 22, .28) 0%, rgba(7, 10, 22, .12) 34%, rgba(7, 10, 22, .58) 100%); }
+.bg video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 60% 45%; opacity: 0; transition: opacity .8s; }
+@media (max-aspect-ratio: 9/10) {
+  .bg { background-image: url("/worker/media/night-river.jpg?v=1218i"); background-position: 50% 0%; }
+  .bg video { object-position: 50% 0%; }
+}
+.wrap { position: relative; z-index: 1; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; padding: 22px 32px 28px; max-width: 1180px; margin: 0 auto; }
+.top { display: flex; align-items: center; gap: 10px; font-size: 21px; font-weight: 800; letter-spacing: -.4px; text-shadow: 0 2px 10px rgba(20, 16, 50, .45); }
+.logo { width: 38px; height: 38px; border-radius: 11px; background: #F0634F; display: grid; place-items: center; font-size: 19px; font-weight: 800; text-shadow: none; }
+.mid { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 28px 0 12px; }
+.k { margin: 0 0 12px; font-size: 15px; font-weight: 800; color: #FF9A88; letter-spacing: .2px; }
+h1 { margin: 0; font-size: clamp(34px, 5.6vw, 62px); line-height: 1.16; font-weight: 800; letter-spacing: -1.6px; text-shadow: 0 3px 22px rgba(10, 8, 40, .55); }
+h1 em { font-style: normal; color: #FF7C66; }
+.lead { margin: 16px 0 0; max-width: 560px; font-size: 17px; line-height: 1.65; color: rgba(255, 255, 255, .9); text-shadow: 0 1px 10px rgba(10, 8, 40, .6); }
+.pick { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 34px; max-width: 880px; }
+.card { display: flex; flex-direction: column; gap: 6px; padding: 24px 24px 22px; border-radius: 22px; text-decoration: none; color: #191F28;
+  background: rgba(255, 253, 250, .97); box-shadow: 0 16px 44px rgba(6, 6, 30, .42); transition: transform .14s, box-shadow .14s; }
+.card:hover, .card:focus-visible { transform: translateY(-3px); box-shadow: 0 22px 52px rgba(6, 6, 30, .5); outline: none; }
+.card:focus-visible { box-shadow: 0 0 0 3px #FF9A88, 0 22px 52px rgba(6, 6, 30, .5); }
+.card .who { font-size: 13px; font-weight: 800; color: #D04A37; }
+.card.ops .who { color: #0B7F58; }
+.card b { font-size: 24px; letter-spacing: -.6px; }
+.card p { margin: 2px 0 14px; font-size: 14.5px; line-height: 1.6; color: #4E5968; flex: 1; }
+.card .go { display: flex; align-items: center; justify-content: center; height: 52px; border-radius: 14px; font-size: 17px; font-weight: 800; color: #fff; background: #F0634F; box-shadow: 0 4px 0 #D04A37; }
+.card.ops .go { background: #0F9F6E; box-shadow: 0 4px 0 #0B7F58; }
+.foot { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 22px; font-size: 13px; color: rgba(255, 255, 255, .78); text-shadow: 0 1px 8px rgba(10, 8, 40, .7); }
+.foot a { color: inherit; text-underline-offset: 3px; }
+@media (max-width: 720px) {
+  .wrap { padding: 16px 18px 22px; }
+  .mid { justify-content: flex-end; padding-top: 12vh; }
+  .k { font-size: 13px; margin-bottom: 8px; }
+  .lead { font-size: 14.5px; margin-top: 10px; }
+  .pick { grid-template-columns: 1fr; gap: 12px; margin-top: 20px; }
+  .card { padding: 18px 18px 16px; border-radius: 18px; }
+  .card b { font-size: 20px; }
+  .card p { font-size: 13.5px; margin-bottom: 10px; }
+  .foot { margin-top: 16px; }
+  .card .go { height: 48px; font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { .card { transition: none; } }
+</style>
+</head>
+<body>
+<div class="bg" id="bg" aria-hidden="true"></div>
+<div class="wrap">
+  <header class="top"><div class="logo">路</div>집으로</header>
+  <main class="mid">
+    <p class="k">동대문 새벽 퇴근길 귀가</p>
+    <h1>새벽 퇴근길,<br><em>집으로</em> 같이 가요</h1>
+    <p class="lead">버스가 끊기거나 오래 기다리는 새벽 퇴근길을 함께 타는 셔틀로 잇는 서비스예요. 보실 화면을 골라 주세요.</p>
+    <nav class="pick" aria-label="화면 고르기">
+      <a class="card" href="/worker/">
+        <span class="who">퇴근하는 분</span>
+        <b>귀가 신청 앱</b>
+        <p>퇴근 시각과 가실 곳을 넣으면 탈 심야버스나 합승 셔틀을 찾아 드려요. 로그인 없이 바로 써 볼 수 있어요.</p>
+        <span class="go">귀가 신청하러 가기 →</span>
+      </a>
+      <a class="card ops" href="/console/">
+        <span class="who">상인회 운영자</span>
+        <b>운영 콘솔</b>
+        <p>오늘 밤 신청을 모아 셔틀을 편성하고 운행을 확정해요. 들어오는 분마다 따로 쓰는 화면이라 마음껏 눌러 보셔도 돼요.</p>
+        <span class="go">운영 콘솔 열기 →</span>
+      </a>
+    </nav>
+    <p class="foot"><span>귀가 신청 앱은 휴대폰에, 운영 콘솔은 PC에 맞춰져 있어요.</span><a href="/intro/data.html">사용 데이터의 출처와 수집 기간</a></p>
+  </main>
+</div>
+<script>
+/* 예전 주소(/#login=… 등)로 들어온 로그인 결과는 귀가 신청 앱으로 넘김 */
+if (/^#login(_error)?=/.test(location.hash)) location.replace("/worker/" + location.hash);
+/* 배경 영상: 첫 그림이 먼저 뜨고, 화면이 다 뜬 뒤에 받아 이어 붙임. 데이터 절약·움직임 줄이기·앱 안 브라우저에서는 그림만. */
+addEventListener("load", () => setTimeout(() => {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches || (navigator.connection && navigator.connection.saveData) || document.documentElement.classList.contains("inapp")) return;
+  const tall = innerWidth / innerHeight < 0.9, v = document.createElement("video");
+  v.muted = v.defaultMuted = v.loop = v.playsInline = v.autoplay = true; v.disablePictureInPicture = true;
+  for (const a of ["muted", "playsinline", "webkit-playsinline", "disableremoteplayback"]) v.setAttribute(a, "");
+  v.tabIndex = -1;
+  v.addEventListener("playing", () => { v.style.opacity = "1"; }, { once: true });
+  v.src = (tall ? "/worker/media/night-river" : "/worker/media/night-river-wide") + ".mp4?v=1218i";
+  document.getElementById("bg").appendChild(v);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) v.pause(); else v.play().catch(() => {}); });
+}, 400));
+</script>
+</body>
+</html>

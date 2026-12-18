@@ -57,6 +57,41 @@ class AdminGuardTest(unittest.TestCase):
 
 
 @unittest.skipIf(TestClient is None, "fastapi 미설치")
+class SandboxConsoleTest(unittest.TestCase):
+    """비밀번호 없이 연 콘솔은 접속자마다 따로 쓰는 사본: 실제 서버 요청 경로로 확인."""
+    def test_each_visitor_has_own_console(self):
+        os.environ["JIBEURO_ADMIN_PASSWORD"] = "pw1"
+        os.environ["JIBEURO_DB"] = os.path.join(tempfile.mkdtemp(), "sb.sqlite3")
+        from jibeuro import service, store
+        old_db, store.DB_PATH = store.DB_PATH, os.environ["JIBEURO_DB"]
+        try:
+            from jibeuro.asgi import app
+            c = TestClient(app)
+            A, B, OP = {"X-Console-Session": "aaa"}, {"X-Console-Session": "bbb"}, {"X-Admin-Token": "pw1"}
+            d = c.get("/api/admin/dashboard", headers=A).json()
+            r = c.post("/api/admin/publish", headers=A, json={"level": "normal", "plan_id": d["plans"][0]["plan_id"]})
+            self.assertEqual(r.status_code, 200)
+            self.assertTrue(r.json()["sandbox"])
+            self.assertTrue(c.get("/api/admin/published", headers=A).json()["published"])
+            self.assertIsNone(c.get("/api/admin/published", headers=B).json()["published"])      # 다른 접속자
+            self.assertIsNone(c.get("/api/admin/published", headers=OP).json()["published"])     # 실제 기록(운영자)
+            self.assertFalse(c.get("/api/admin/published", headers=OP).json()["mode"]["sandbox"])
+            self.assertTrue(c.get("/api/admin/tonight", headers=A).json()["published"])
+            self.assertTrue(c.get("/api/admin/driver", headers=A).json()["trips"])               # 내 콘솔에서 확정한 운행의 기사 화면
+            self.assertEqual(c.get("/api/admin/driver", headers=B).json()["trips"], [])
+            self.assertEqual(c.post("/api/admin/reset", headers=A, json={}).json(), {"ok": True, "sandbox": True})
+            self.assertIsNone(c.get("/api/admin/published", headers=A).json()["published"])
+            self.assertEqual(c.post("/api/admin/clock", headers=A, json={"clock": "01:00"}).status_code, 401)
+            self.assertEqual(c.get("/api/admin/backup", headers=A).status_code, 401)
+            self.assertEqual(c.post("/api/admin/seat/release", headers=A, json={"sid": "aaa"}).status_code, 200)
+            self.assertIsNone(service._sandbox_var.get())
+        finally:
+            del os.environ["JIBEURO_ADMIN_PASSWORD"]
+            store.DB_PATH = old_db
+            service._sandboxes.clear()
+
+
+@unittest.skipIf(TestClient is None, "fastapi 미설치")
 class StaticCacheTest(unittest.TestCase):
     def setUp(self):
         os.environ["JIBEURO_DB"] = os.path.join(tempfile.mkdtemp(), "t.sqlite3")
@@ -70,7 +105,10 @@ class StaticCacheTest(unittest.TestCase):
         self.assertIn("function showDiag", r.text)
         self.assertEqual(self.c.get("/worker/worker.js", headers={"Accept-Encoding": "gzip", "If-None-Match": r.headers["etag"]}).status_code, 304)
         self.assertIn("guest-btn", self.c.get("/worker/", headers={"Accept-Encoding": "gzip"}).text)
-        self.assertEqual(self.c.get("/", follow_redirects=False).status_code, 307)          # 첫 주소는 그대로 근로자 앱으로 넘김
+        root = self.c.get("/", follow_redirects=False, headers={"Accept-Encoding": "gzip"})  # 첫 주소는 귀가 신청 앱·운영 콘솔을 고르는 화면
+        self.assertEqual(root.status_code, 200)
+        self.assertTrue('href="/worker/"' in root.text and 'href="/console/"' in root.text)
+        self.assertEqual(self.c.get("/", follow_redirects=False, headers={"Accept-Encoding": "identity"}).status_code, 200)
         self.assertEqual(self.c.get("/worker/../../data/reference.json").status_code, 404)   # 화면 폴더 밖은 주지 않음
         self.assertEqual(self.c.get("/worker/media/icon-192.png").status_code, 200)          # 그림은 예전 방식 그대로
         m = self.c.get("/api/meta", headers={"Accept-Encoding": "gzip"})

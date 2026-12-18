@@ -109,12 +109,14 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         u = urlparse(self.path)
+        service._sandbox_var.set(None)
         q = parse_qs(u.query)
         if u.path.startswith("/api/admin/"):
             h = self.headers
             no = service.admin_gate(u.path, h.get("X-Admin-Token"), h.get("X-Console-Session"), h.get("X-Console-Active") != "0")
-            if no:
+            if isinstance(no, tuple):
                 return self._json(no[0], no[1])
+            service._sandbox_var.set(no)   # 비밀번호 없이 연 콘솔은 접속자마다 따로 쓰는 사본에서 처리
         tok = self.headers.get("X-User-Token")
         if u.path in GET:
             return self._run(GET[u.path], q, tok)
@@ -133,6 +135,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         u = urlparse(self.path)
+        service._sandbox_var.set(None)
         n = int(self.headers.get("Content-Length") or 0)
         try:
             body = json.loads(self.rfile.read(n) or b"{}")
@@ -143,8 +146,9 @@ class Handler(SimpleHTTPRequestHandler):
         if u.path.startswith("/api/admin/"):
             h = self.headers
             no = service.admin_gate(u.path, h.get("X-Admin-Token"), h.get("X-Console-Session"), h.get("X-Console-Active") != "0")
-            if no:
+            if isinstance(no, tuple):
                 return self._json(no[0], no[1])
+            service._sandbox_var.set(no)   # 비밀번호 없이 연 콘솔은 접속자마다 따로 쓰는 사본에서 처리
         tok = self.headers.get("X-User-Token")
         if u.path in POST:
             return self._run(POST[u.path], body, tok)

@@ -71,7 +71,7 @@ def _static_gz(path: str):
 @app.middleware("http")
 async def _static_fast(request: Request, call_next):
     p = request.url.path
-    if (request.method == "GET" and not p.startswith("/api/") and p not in ("/", "/config.js") and (p.endswith("/") or "." in p.rsplit("/", 1)[-1])
+    if (request.method == "GET" and not p.startswith("/api/") and p != "/config.js" and (p.endswith("/") or "." in p.rsplit("/", 1)[-1])
             and "gzip" in request.headers.get("accept-encoding", "")):
         try:
             hit = _static_gz(p)
@@ -91,8 +91,10 @@ async def _admin_guard(request: Request, call_next):
     if request.url.path.startswith("/api/admin/") and request.method != "OPTIONS":
         h = request.headers
         no = service.admin_gate(request.url.path, h.get("X-Admin-Token"), h.get("X-Console-Session"), h.get("X-Console-Active") != "0")
-        if no:
+        if isinstance(no, tuple):
             return JSONResponse(no[0], status_code=no[1])
+        with service.sandbox_scope(no):     # 비밀번호 없이 연 콘솔은 접속자마다 따로 쓰는 사본에서 처리
+            return await call_next(request)
     return await call_next(request)
 
 
@@ -407,11 +409,6 @@ def _d():
 @app.get("/worker", include_in_schema=False)
 def _w():
     return RedirectResponse("/worker/")
-
-
-@app.get("/", include_in_schema=False)
-def _root():
-    return RedirectResponse("/worker/")   # 고객은 바로 귀가 신청 앱으로. 운영 콘솔은 /console/, 바로가기는 /intro/
 
 
 @app.get("/admin", include_in_schema=False)
