@@ -18,6 +18,8 @@
 | route_master.csv | OA-21230 서울시 노선마스터 정보 | 공개 Sheet CSV, 2026-12-02 내려받음 | N+숫자 노선 ID·명칭만 보존, 23행 | 팀 |
 | stop_master.csv | OA-21231 서울시 정류장마스터 정보 | 공개 Sheet CSV, 2026-12-02 내려받음 | OA-1095 야간 노선 노드에 있는 정류장 ID·번호만 보존, 1,536행 | 팀 |
 | ../derived/ddm_od_by_gu.csv | OA-22657 수도권 생활이동 (출도착 행정동별 수단) | seoul_trans_admdong3_final_20261001~20261031 일별 ZIP 31개 및 ADMI_202610.csv | 동대문 6개 행정동 00~04시 출발을 도착 시·군·구와 수단별로 합산. 출처: 서울특별시·KT, 서울시 통신데이터 | 팀 |
+| ../derived/ddm_od_mode_sample_days.csv | OA-22657 수도권 생활이동 (출도착 행정동별 수단) | 2025-12-10(수)·12-13(토)·2026-03-11(수) 일별 ZIP | 같은 동대문 6개 행정동 00~04시 출발을 수단별로 합산(계절 차이 점검용 표본일). 출처: 서울특별시·KT | 팀 |
+| night_runs_hub_monthly.csv | OA-21220 서울시 노선별 정류장별 총 버스 운행횟수 | 월별 ZIP 2024-03~2026-10 + 주간 ZIP 2026-11 | 동대문 20개 정류소·서울 19개 거점(역 1km) 정류소의 01~03시 운행횟수 하루 평균. 정류소 ID는 stops.csv·stop_master.csv로 ARS와 연결 | 팀 |
 | ../derived/ddm_night_population.csv | OA-23016 행정동별 서울 생활인구(250m) | 250_LOCAL_RESD_ADMDONG_202610.zip | 동대문 5개 행정동, 00~05시 내국인 생활인구 시간대별 월평균. 출처: 서울특별시·KT | 팀 |
 
 원본 페이지: [OA-15067](https://data.seoul.go.kr/dataList/OA-15067/S/1/datasetView.do) · [OA-1095](https://data.seoul.go.kr/dataList/OA-1095/S/1/datasetView.do) · [OA-15492](https://data.seoul.go.kr/dataList/OA-15492/S/1/datasetView.do) · [OA-12252](https://data.seoul.go.kr/dataList/OA-12252/S/1/datasetView.do) · [OA-21217](https://data.seoul.go.kr/dataList/OA-21217/S/1/datasetView.do)
