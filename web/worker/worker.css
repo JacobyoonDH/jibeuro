@@ -548,3 +548,5 @@ html.inapp .landing, html.inapp .land-card { transform: none !important; will-ch
 
 html.pc .calc-bg { align-items: center; }
 html.pc .calc { border-radius: 22px; }
+/* 마우스로 쓰는 화면에서는 빠른 질문이 옆으로 숨지 않고 다음 줄로 내려감 */
+@media (hover: hover) and (pointer: fine) { .quick { flex-wrap: wrap; overflow-x: visible; } }
