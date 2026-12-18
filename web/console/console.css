@@ -256,3 +256,15 @@ html.mobile .cols2 { grid-template-columns: 1fr; }
 .tn-stops li i { flex: none; width: 20px; height: 20px; border-radius: 50%; background: #333D4B; color: #fff; font-style: normal; font-size: 11px; font-weight: 800; display: inline-grid; place-items: center; }
 .tn-stops li em { font-style: normal; font-weight: 800; }
 .tn-stops li span:nth-of-type(1) { flex: 1; }
+/* 수요 근거: 공공데이터·가공 흐름 */
+.dm-flow { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 18px; counter-reset: s; }
+.dm-flow > div { position: relative; background: #F7F8FA; border-radius: 12px; padding: 12px 14px; }
+.dm-flow > div:not(:last-child)::after { content: "›"; position: absolute; right: -9px; top: 50%; transform: translateY(-50%); color: var(--gray); font-size: 18px; }
+.dm-flow small { display: inline-block; width: 18px; height: 18px; line-height: 18px; text-align: center; border-radius: 50%; background: var(--green); color: #fff; font-size: 11px; font-weight: 700; margin-right: 6px; }
+.dm-flow b { font-size: 14px; } .dm-flow span { display: block; margin-top: 6px; font-size: 13px; font-weight: 600; }
+.dm-flow em { display: block; font-style: normal; font-size: 12px; color: var(--ink2); margin-top: 2px; }
+.dm-grid.two { grid-template-columns: 1.2fr 1fr; margin-bottom: 22px; }
+.dm-t.src td { vertical-align: top; text-align: left; } .dm-t.src th { text-align: left; } .dm-t.src td:first-child { white-space: nowrap; font-weight: 600; }
+.dm-line { width: 100%; height: auto; display: block; } .dm-line .t { font-size: 10px; fill: var(--gray); }
+.dm .lg { display: inline-block; width: 14px; height: 3px; border-radius: 2px; background: #B0B8C1; vertical-align: middle; margin: 0 4px 0 8px; } .dm .lg.g { background: var(--green); margin-left: 0; }
+@media (max-width: 1000px) { .dm-flow { grid-template-columns: 1fr 1fr; } .dm-grid.two { grid-template-columns: 1fr; } }
