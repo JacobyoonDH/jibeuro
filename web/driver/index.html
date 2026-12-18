@@ -18,15 +18,30 @@
   .trips { display: flex; gap: 6px; padding: 12px 16px 0; overflow-x: auto; scrollbar-width: none; }
   .trips button { flex: none; border: 1.5px solid #D1D6DB; background: #fff; border-radius: 999px; padding: 8px 14px; font: inherit; font-weight: 800; color: #4E5968; }
   .trips button.on { background: #191F28; border-color: #191F28; color: #fff; }
-  #map { height: 220px; margin: 12px 16px 0; border-radius: 16px; overflow: hidden; }
+  #map { height: 260px; margin: 12px 16px 0; border-radius: 16px; overflow: hidden; }
   .gps { margin: 12px 16px 0; display: flex; align-items: center; gap: 10px; background: #fff; border-radius: 14px; padding: 12px 14px; }
   .gps p { margin: 0; flex: 1; font-size: 14px; } .gps p small { display: block; color: #8B95A1; font-size: 12px; }
   .gps button { border: 0; border-radius: 10px; padding: 10px 14px; font: inherit; font-weight: 800; background: #0F9F6E; color: #fff; }
   .gps button.off { background: #E5E8EB; color: #4E5968; }
   .stop { margin: 12px 16px 0; background: #fff; border-radius: 16px; padding: 14px; }
-  .stop h3 { margin: 0 0 2px; font-size: 17px; display: flex; gap: 8px; align-items: baseline; }
+  .stop { position: relative; }
+  .stop.next { box-shadow: 0 0 0 2px #0F9F6E; }
+  .stop .hd { display: flex; align-items: flex-start; gap: 10px; }
+  .stop .no { flex: none; width: 28px; height: 28px; border-radius: 50%; background: #0F9F6E; color: #fff; display: grid; place-items: center; font-weight: 800; font-size: 14px; margin-top: 1px; }
+  .stop .no.off { background: #333D4B; }
+  .stop .tt { flex: 1; min-width: 0; }
+  .stop h3 { margin: 0 0 2px; font-size: 17px; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
   .stop h3 em { font-style: normal; color: #0F9F6E; font-size: 15px; }
-  .stop .meta { font-size: 13px; color: #8B95A1; margin: 0 0 10px; }
+  .stop h3 u { text-decoration: none; font-size: 12px; font-weight: 800; color: #fff; background: #0F9F6E; border-radius: 999px; padding: 2px 8px; }
+  .stop .meta { font-size: 13px; color: #6B7684; margin: 0; }
+  .stop .nav { flex: none; height: 36px; padding: 0 12px; border-radius: 10px; background: #F2F4F6; color: #333D4B; font-size: 13px; font-weight: 800; display: inline-flex; align-items: center; text-decoration: none; }
+  .stop .riders { margin-top: 10px; }
+  .route { margin: 12px 16px 0; background: #fff; border-radius: 16px; padding: 14px; }
+  .route p { margin: 0 0 10px; font-size: 14px; color: #4E5968; } .route p b { color: #191F28; }
+  .route .go { display: flex; gap: 8px; flex-wrap: wrap; }
+  .route .go a { flex: 1; min-width: 140px; height: 48px; border-radius: 12px; background: #FEE500; color: #191F28; font-weight: 800; font-size: 15px; display: flex; align-items: center; justify-content: center; text-decoration: none; }
+  .jm-pin.num { background: #0F9F6E; color: #fff; border: 2px solid #fff; border-radius: 50%; width: 26px; height: 26px; padding: 0; display: grid; place-items: center; font-size: 13px; font-weight: 800; box-shadow: 0 1px 5px rgba(0,0,0,.35); transform: translate(-50%, -50%); }
+  .jm-pin.num.off { background: #333D4B; }
   .rider { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid #F2F4F6; }
   .rider b { font-size: 16px; } .rider span { font-size: 12px; color: #8B95A1; }
   .rider .st { margin-left: auto; }
@@ -40,7 +55,7 @@
   .scan video { flex: 1; width: 100%; object-fit: cover; min-height: 0; }
   .scan .frame { position: absolute; left: 50%; top: 42%; width: 64vmin; height: 64vmin; transform: translate(-50%, -50%); border: 3px solid rgba(255,255,255,.9); border-radius: 22px; box-shadow: 0 0 0 9999px rgba(0,0,0,.45); pointer-events: none; }
   .scan .top { position: absolute; top: 0; left: 0; right: 0; padding: 16px; color: #fff; display: flex; align-items: center; gap: 10px; }
-  .scan .top b { font-size: 17px; } .scan .top button { margin-left: auto; border: 0; border-radius: 999px; padding: 8px 14px; font: inherit; font-weight: 800; background: rgba(255,255,255,.2); color: #fff; }
+  .scan .top b { font-size: 17px; } .scan .top em { font-style: normal; font-weight: 800; font-size: 14px; background: rgba(255,255,255,.2); border-radius: 999px; padding: 5px 10px; } .scan .top button { margin-left: auto; border: 0; border-radius: 999px; padding: 8px 14px; font: inherit; font-weight: 800; background: rgba(255,255,255,.2); color: #fff; }
   .scan .res { position: absolute; left: 16px; right: 16px; bottom: 24px; background: #fff; border-radius: 18px; padding: 16px; min-height: 64px; display: flex; gap: 12px; align-items: center; }
   .scan .res i { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 900; font-size: 22px; background: #F2F4F6; color: #6B7684; }
   .scan .res.ok i { background: #E1F8E1; color: #04B400; } .scan .res.bad i { background: #FFE9EA; color: #E5484D; }
@@ -55,6 +70,7 @@
   <div id="map"></div>
   <div class="gps"><p id="gps-t">내 위치 보내기 꺼짐<small>켜면 승객 화면과 가족 공유 화면에 셔틀 위치가 실시간으로 보여요</small></p><button id="gps-b" class="off">켜기</button></div>
   <button class="scan-btn" id="scan-b" type="button"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg>QR 승차권 스캔</button>
+  <div class="route" id="route" hidden></div>
   <p class="sum" id="sum"></p>
   <div id="stops"></div>
 </div>
@@ -63,31 +79,59 @@
 <script src="/shared/api.js?v=1217a"></script>
 <script src="/shared/map.js?v=1218p"></script>
 <script>
-const D = { trip: null, data: null, watch: null, last: 0, here: null };
+const D = { trip: new URLSearchParams(location.search).get("trip"), data: null, watch: null, last: 0, here: null };
 const $ = (s) => document.querySelector(s);
 let map;
 async function load() {
   try { D.data = await API.get("/api/admin/driver"); } catch (e) { $("#stops").innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
   $("#clock").textContent = D.data.now;
   const trips = D.data.trips;
-  if (!trips.length) { D.trip = null; D.fitted = false; if (map) { map.clear(); map.mover("me", D.here || null, '<div class="bus-mark">🚐</div>'); } $("#trips").innerHTML = ""; $("#stops").innerHTML = `<p class="empty">아직 게시된 운행이 없어요.<br>운영 콘솔에서 편성을 게시하면 여기에 승차 명단이 나와요.</p>`; $("#sum").textContent = ""; return; }
+  if (!trips.length) { D.trip = null; D.fitted = false; if (map) { map.clear(); map.mover("me", D.here || null, '<div class="bus-mark">🚐</div>'); } $("#trips").innerHTML = ""; $("#stops").innerHTML = `<p class="empty">아직 확정된 운행이 없어요.<br>운영 콘솔에서 운행을 확정하면 여기에 운행 순서와 승차 명단이 나와요.</p>`; $("#sum").textContent = ""; $("#route").hidden = true; return; }
   if (!D.trip || !trips.some((t) => t.trip_id === D.trip)) D.trip = trips[0].trip_id;
   $("#trips").innerHTML = trips.map((t) => `<button class="${t.trip_id === D.trip ? "on" : ""}" data-t="${t.trip_id}">${esc(t.trip_id)}호 · ${t.stops[0] ? t.stops[0].time : ""} 출발</button>`).join("");
   const t = trips.find((x) => x.trip_id === D.trip);
   const all = t.stops.flatMap((s) => s.riders), ok = all.filter((r) => r.boarded_at).length;
+  D.count = { all: all.length, ok, left: all.filter((r) => !r.boarded_at && !r.noshow).length };
   $("#sum").innerHTML = `승차 예정 <b>${all.length}명</b> · 탑승 확인 <b>${ok}명</b>${all.some((r) => r.noshow) ? ` · 노쇼 ${all.filter((r) => r.noshow).length}명` : ""}`;
-  $("#stops").innerHTML = t.stops.filter((s) => s.riders.length || s.alight).map((s) => `<div class="stop"><h3><em>${s.time}</em>${esc(s.name)}</h3>
-    <p class="meta">${s.riders.length ? `승차 ${s.riders.length}명` : ""}${s.riders.length && s.alight ? " · " : ""}${s.alight ? `하차 ${s.alight}명` : ""}</p>
-    ${s.riders.map((r) => `<div class="rider"><div><b>${esc(r.name)}</b><br><span>${esc(r.id)}</span></div><div class="st">${r.noshow ? `<span class="ns">노쇼 기록됨</span>` : `<button class="${r.boarded_at ? "on" : ""}" data-a="${r.id}" data-on="${r.boarded_at ? 1 : 0}">${r.boarded_at ? "✓ 탑승" : "탑승 확인"}</button>`}</div></div>`).join("")}</div>`).join("");
-  draw(t);
+  const stops = t.stops.filter((s) => s.riders.length || s.alight);
+  // 다음에 갈 곳: 아직 못 태운 사람이 있는 승차 지점, 다 태웠으면 지금 시각 뒤의 첫 하차 지점
+  let next = stops.findIndex((s) => s.riders.some((r) => !r.boarded_at && !r.noshow));
+  if (next < 0) next = stops.findIndex((s) => !s.riders.length && s.time >= D.data.now);
+  const names = (rs) => rs.map((r) => esc(r.name)).join(", ");
+  $("#stops").innerHTML = stops.map((s, i) => `<div class="stop${i === next ? " next" : ""}"><div class="hd"><span class="no${s.riders.length ? "" : " off"}">${i + 1}</span>
+    <div class="tt"><h3><em>${s.time}</em>${esc(s.name)}${i === next ? "<u>다음</u>" : ""}</h3>
+    <p class="meta">${[s.riders.length ? `승차 ${s.riders.length}명` : "", s.alight ? `하차 ${s.alight}명${s.alight_riders && s.alight_riders.length ? ` (${names(s.alight_riders)})` : ""}` : ""].filter(Boolean).join(" · ")}</p></div>
+    <a class="nav" href="${kakaoTo(s)}" target="_blank" rel="noopener">길안내</a></div>
+    ${s.riders.length ? `<div class="riders">${s.riders.map((r) => `<div class="rider"><div><b>${esc(r.name)}</b><br><span>${esc(r.id)}</span></div><div class="st">${r.noshow ? `<span class="ns">노쇼 기록됨</span>` : `<button class="${r.boarded_at ? "on" : ""}" data-a="${r.id}" data-on="${r.boarded_at ? 1 : 0}">${r.boarded_at ? "✓ 탑승" : "탑승 확인"}</button>`}</div></div>`).join("")}</div>` : ""}</div>`).join("");
+  const legs = kakaoRoute(stops), rt = $("#route");
+  rt.hidden = stops.length < 2;
+  if (stops.length > 1) rt.innerHTML = `<p><b>운행 순서 ${stops.length}곳</b> · ${stops[0].time} ${esc(stops[0].name)} 출발, ${stops[stops.length - 1].time} ${esc(stops[stops.length - 1].name)} 도착</p>
+    <div class="go">${legs.map((l) => `<a href="${l.url}" target="_blank" rel="noopener">카카오맵 길찾기${legs.length > 1 ? ` ${l.from}~${l.to}번` : ""}</a>`).join("")}</div>`;
+  scanCount();
+  draw(t, stops);
 }
-function draw(t) {
+/* 카카오맵 길찾기: 정류 지점을 순서대로 넣은 자동차 길안내. 경유지는 5곳까지라 그보다 많으면 나눠서 엶 */
+const kkPt = (s) => `${encodeURIComponent(String(s.name).replace(/[,\/]/g, " "))},${s.coord[0]},${s.coord[1]}`;
+const kakaoTo = (s) => `https://map.kakao.com/link/to/${kkPt(s)}`;
+function kakaoRoute(stops) {
+  const out = [], MAX = 7;   // 출발 + 경유 5 + 도착
+  for (let i = 0; i < stops.length - 1; i += MAX - 1) {
+    const part = stops.slice(i, i + MAX);
+    out.push({ from: i + 1, to: i + part.length, url: `https://map.kakao.com/link/by/car/${part.map(kkPt).join("/")}` });
+  }
+  return out;
+}
+function draw(t, stops) {
   map.clear();
   if (t.path && t.path.length > 1) map.line(t.path, { color: "#0F9F6E", weight: 5, opacity: .7 });
-  t.stops.forEach((s) => { if (s.riders.length) { map.dot(s.coord); map.label(s.coord, `${s.time} 승차 ${s.riders.length}`, "green"); } });
+  stops.forEach((s, i) => map.label(s.coord, String(i + 1), "num" + (s.riders.length ? "" : " off")));
   const pos = D.here || (t.position && t.position.coord);
   map.mover("me", pos || null, '<div class="bus-mark">🚐</div>');
   if (!D.fitted) { map.fit([t.path && t.path.length ? t.path : t.stops.map((s) => s.coord)], [30, 30]); D.fitted = true; }
+}
+function scanCount() {
+  const el = document.querySelector(".scan .top em"); if (!el || !D.count) return;
+  el.textContent = D.count.left ? `${D.count.all}명 중 ${D.count.ok}명 확인` : `${D.count.ok}명 모두 확인`;
 }
 document.addEventListener("click", async (e) => {
   const tb = e.target.closest("[data-t]"); if (tb) { D.trip = tb.dataset.t; D.fitted = false; load(); return; }
@@ -143,9 +187,10 @@ async function onCode(text) {
   try {
     const r = await API.post("/api/admin/driver/board", { qr: text, trip_id: D.trip });
     const p = r.rider || {};
-    scanRes("ok", `${p.name || ""} 탑승 확인${p.already ? " (이미 확인됨)" : ""}`, `${p.time || ""} ${p.stop || ""} 승차 · ${p.id || ""}`);
     try { navigator.vibrate && navigator.vibrate(120); } catch {}
-    load();
+    await load();
+    const c = D.count || {};
+    scanRes("ok", `${p.name || ""} 탑승 확인${p.already ? " (이미 확인됨)" : ""}`, `${p.time || ""} ${p.stop || ""} 승차 · ${c.left ? `남은 승객 ${c.left}명, 이어서 비춰 주세요` : "모두 탑승했어요"}`);
   } catch (e) {
     scanRes("bad", e.message || "확인하지 못했어요", "승객 화면의 QR을 다시 비춰 주세요");
     try { navigator.vibrate && navigator.vibrate([80, 60, 80]); } catch {}
@@ -162,10 +207,11 @@ async function openScan() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast("이 브라우저에서는 카메라를 쓸 수 없어요 (https 주소에서 열어 주세요)"); return; }
   const el = document.createElement("div"); el.className = "scan";
   el.innerHTML = `<video playsinline muted autoplay></video><div class="frame"></div>
-    <div class="top"><b>${esc(D.trip)}호 · QR 승차권 스캔</b><button type="button">닫기</button></div><div class="res"></div>`;
+    <div class="top"><b>${esc(D.trip)}호 · QR 승차권 스캔</b><em></em><button type="button">닫기</button></div><div class="res"></div>`;
   document.body.appendChild(el);
   el.querySelector(".top button").onclick = closeScan;
   scanRes("", "승객 휴대폰의 QR을 네모 안에 비춰 주세요", "읽히면 자동으로 탑승 확인돼요");
+  scanCount();
   try {
     if ("BarcodeDetector" in window) { try { if ((await BarcodeDetector.getSupportedFormats()).includes("qr_code")) SC.det = new BarcodeDetector({ formats: ["qr_code"] }); } catch {} }
     if (!SC.det) await loadJsQR();

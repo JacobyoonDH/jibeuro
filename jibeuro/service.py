@@ -1,4 +1,5 @@
 """화면이 쓰는 기능을 엔진 조합으로 구현합니다. 알고리즘은 여기서 registry.get(...) 으로만 불립니다."""
+import copy
 import datetime as dt
 import hashlib
 import hmac
@@ -962,6 +963,20 @@ def _drop_stop(trip, app, ref):
     return min(drops, key=lambda x: lastmile.dist_m(x["coord"], target) if x.get("coord") else 1e9)
 
 
+def _annotate_alight(plan, apps_d, ref):
+    """운행 확정 때 정류 지점마다 내리는 사람(alight)을 적어 둠. 기사 화면·진행판이 경유 순서를 보여 줄 때 씀."""
+    by_id = {a["id"]: a for a in apps_d}
+    for t in plan.get("trips", []):
+        for s in t["stops"]:
+            s["alight"] = []
+        for rid in t.get("riders", []):
+            a = by_id.get(rid)
+            d = _drop_stop(t, a, ref) if a else (t["stops"][-1] if t["stops"] else None)
+            if d is not None and rid not in d.get("board", []):
+                d["alight"].append(rid)
+    return plan
+
+
 def _walk_to_board(app, ref, board=None):
     """신청한 출발지(없으면 근무지)에서 셔틀 승차 지점까지 걷는 길: 도로 경로·분·m."""
     wp = workplace(ref, app["workplace_id"])
@@ -1582,6 +1597,7 @@ def publish(body: dict):
     with _lock:
         st = _load()
         ts = clock_now(st)
+        plan = _annotate_alight(copy.deepcopy(plan), d["applications"], _ref())
         st["published"] = {"plan": plan, "level": level, "basis": basis, "published_at": ts, "service_date": d["service_date"],
                            "application_ids": [a["id"] for a in d["applications"]],
                            "walk_ids": d.get("walk_application_ids", []),
@@ -1842,7 +1858,12 @@ def tonight():
                       "boarded": sum(1 for r in riders if st["boardings"].get(r)),
                       "noshow": sum(1 for r in riders if (apps.get(r) or {}).get("noshow")),
                       "app_riders": sum(1 for r in riders if r in apps),
-                      "last": (t["stops"][-1]["name"] if t["stops"] else ""), "position": _live_position(st, t)})
+                      "last": (t["stops"][-1]["name"] if t["stops"] else ""), "position": _live_position(st, t),
+                      "vehicle_name": t.get("vehicle_name"),
+                      "stops": [{"name": s["name"].split(" (")[0], "time": s["time"], "board": len(s.get("board", [])),
+                                 "boarded": sum(1 for r in s.get("board", []) if st["boardings"].get(r)),
+                                 "noshow": sum(1 for r in s.get("board", []) if (apps.get(r) or {}).get("noshow")),
+                                 "alight": len(s.get("alight", []))} for s in t["stops"]]})
     return {"published": True, "published_at": pub["published_at"], "plan_title": pub["plan"]["title"], "now": clock_now(st),
             "trips": trips, "groups": _share_groups(pub["plan"], st, ref), "repeat": repeat,
             "cost": pub["plan"]["total_cost"], "budget": ref["policy"]["daily_budget"]}
@@ -1857,18 +1878,20 @@ def driver_trips():
     apps = {a["id"]: a for a in st["applications"]}
     users = st.get("users") or {}
     lv = _live(st)
+
+    def who(aid):
+        a = apps.get(aid) or {}
+        nm = (users.get(a.get("user_id") or "") or {}).get("name") or ""
+        return {"id": aid, "name": (nm[:1] + "*" * max(1, len(nm) - 1)) if nm else aid,
+                "boarded_at": st["boardings"].get(aid), "noshow": bool(a.get("noshow"))}
+
     trips = []
     for t in pub["plan"]["trips"]:
         stops = []
         for s in t["stops"]:
-            riders = []
-            for aid in s.get("board", []):
-                a = apps.get(aid) or {}
-                nm = (users.get(a.get("user_id") or "") or {}).get("name") or ""
-                riders.append({"id": aid, "name": (nm[:1] + "*" * max(1, len(nm) - 1)) if nm else aid,
-                               "boarded_at": st["boardings"].get(aid), "noshow": bool(a.get("noshow"))})
-            stops.append({"name": s["name"].split(" (")[0], "time": s["time"], "coord": s["coord"], "riders": riders,
-                          "alight": len(s.get("alight", []))})
+            off = [who(aid) for aid in s.get("alight", [])]
+            stops.append({"name": s["name"].split(" (")[0], "time": s["time"], "coord": s["coord"],
+                          "riders": [who(aid) for aid in s.get("board", [])], "alight": len(off), "alight_riders": off})
         trips.append({"trip_id": t["trip_id"], "vehicle_name": t["vehicle_name"], "stops": stops, "path": t["path"],
                       "position": lv["positions"].get(t["trip_id"])})
     real = set(apps)
