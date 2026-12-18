@@ -568,3 +568,6 @@ html.pc .calc { border-radius: 22px; }
 .ride-banner .tx > span { font-size: 13px; color: #4E5968; line-height: 1.4; }
 /* 마우스로 쓰는 화면에서는 빠른 질문이 옆으로 숨지 않고 다음 줄로 내려감 */
 @media (hover: hover) and (pointer: fine) { .quick { flex-wrap: wrap; overflow-x: visible; } }
+/* PC: 귀가편 찾기 버튼은 화면 아래에 따라다니지 않고 오른쪽 입력 칸 안 제자리에 둠 */
+html.pc #s-home > .bottom { display: none; }
+html.pc .find-pc { margin-top: 28px; }
