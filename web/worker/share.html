@@ -30,6 +30,7 @@
   .foot { margin-top: 18px; font-size: 12px; color: #8B95A1; line-height: 1.6; }
   .bus-mark { width: 38px; height: 38px; border-radius: 50%; background: #fff; display: grid; place-items: center; font-size: 20px; box-shadow: 0 0 0 4px rgba(15, 159, 110, .35), 0 4px 12px rgba(0, 0, 0, .25); }
   .err { color: #fff; padding: 40px 20px; text-align: center; }
+  .live { margin: -10px 0 14px; font-size: 13px; font-weight: 700; color: #0F9F6E; } .live:empty { display: none; }
 </style>
 </head>
 <body>
@@ -41,7 +42,7 @@
 <script src="/vendor/leaflet/leaflet.js"></script>
 <script src="/config.js"></script>
 <script src="/shared/api.js?v=1217a"></script>
-<script src="/shared/map.js?v=1218q"></script>
+<script src="/shared/map.js?v=1218u"></script>
 <script>
 (async () => {
   const tok = location.hash.slice(1);
@@ -59,7 +60,7 @@
     const st = (cond, now) => cond ? "done" : now ? "now" : "";
     const boarded = !!r.boarded_at, home = !!r.home_at, assigned = r.status === "assigned" && !(r.noshow && !r.boarded_at), off = r.status === "unassigned";
     const head = home ? `${who}이 집에 도착했어요` : boarded ? `${who}이 셔틀을 타고 가는 중이에요` : assigned ? `${who}의 셔틀이 확정됐어요` : r.noshow ? `${who}이 셔틀을 타지 않았어요` : off ? `${who}은 오늘 셔틀 대신 다른 방법으로 귀가해요` : `${who}이 귀가편을 신청했어요`;
-    card.innerHTML = `<h1>${head}</h1><p class="sub">${r.to ? `${esc(r.to)} 방향 · ` : ""}${r.now} 기준 · 30초마다 새로 고쳐요</p>
+    card.innerHTML = `<h1>${head}</h1><p class="sub">${r.to ? `${esc(r.to)} 방향 · ` : ""}${r.now} 기준 · 15초마다 새로 고쳐요</p><p class="live" id="live-note"></p>
       <div class="steps">
         <div class="step ${st(assigned || boarded, !assigned)}"><i></i><div><b>운행 확정</b><span>${assigned ? `9인승 합승 셔틀 ${esc(r.plate || "")}` : off ? "오늘은 셔틀에 배정되지 않았어요" : r.noshow ? "탑승 확인이 없었어요" : `${r.run || ""} 회차 확정을 기다리는 중`}</span></div></div>
         <div class="step ${st(boarded, assigned && !boarded)}"><i></i><div><b>승차</b><span>${boarded ? `${r.boarded_time || ""} 탑승 확인` : r.board ? `${r.board.time} ${esc(r.board.name.split(" (")[0])}` : "-"}</span></div></div>
@@ -69,14 +70,22 @@
       ${home ? `<div class="home">🏠 무사히 도착했어요</div>` : ""}
       <p class="foot">집으로(路)는 새벽 퇴근길에 같은 방향 사람끼리 셔틀을 함께 타는 서비스예요. 이 화면에는 이번 귀가의 진행 상황만 보여요.</p>`;
     m.clear();
-    const pts = [];
-    if (r.board) { m.dot(r.board.coord); m.label(r.board.coord, "승차", "green"); pts.push(r.board.coord); }
-    if (r.drop && r.drop.coord) { m.dot(r.drop.coord, "gray"); m.label(r.drop.coord, "하차", "dark"); pts.push(r.drop.coord); }
+    const pts = [], paths = [];
+    const bd = r.board || r.board_est;   // 확정 전에는 예상 승차 지점
+    if (r.route && r.route.length > 1) { m.line(r.route, { color: "#0F9F6E", weight: 5 }); paths.push(r.route); }   // 승차 뒤 셔틀 동선
+    if (!boarded && r.walk_path && r.walk_path.length > 1) { m.line(r.walk_path, { color: "#8B95A1", weight: 4, dashed: true }); paths.push(r.walk_path); }   // 출발 위치 → 승차 지점
+    const east = bd && r.origin && bd.coord[1] > r.origin.coord[1];   // 출발·승차 표시가 겹치지 않게 서로 반대쪽으로
+    if (!boarded && r.origin) { m.dot(r.origin.coord, "me"); m.label(r.origin.coord, `출발 · ${esc(r.origin.name)}`, east ? "dark" : "dark o-l"); pts.push(r.origin.coord); }
+    if (bd) { m.dot(bd.coord); m.label(bd.coord, `🚐 승차${r.board ? " " + r.board.time : " 예정"}`, !boarded && r.origin ? (east ? "green o-l" : "green") : "green"); pts.push(bd.coord); }
+    const dropC = (r.drop && r.drop.coord) || (r.route && r.route[r.route.length - 1]);
+    if (dropC) { m.dot(dropC, "gray"); m.label(dropC, `하차${r.drop ? " · " + esc(r.drop.name) : " 예정"}`, "dark"); pts.push(dropC); }
     if (r.shuttle && !home) { m.mover("bus", r.shuttle.coord, '<div class="bus-mark">🚐</div>'); pts.push(r.shuttle.coord); } else m.mover("bus", null);
-    if (pts.length && !fitted) { m.fit([pts], [50, 50]); fitted = true; }
-    if (!pts.length) m.center([37.5675, 127.009], 6);
+    if ((pts.length || paths.length) && !fitted) { m.fit([pts, ...paths], [50, 50]); fitted = true; }
+    if (!pts.length && !paths.length) m.center([37.5675, 127.009], 6);
+    const lv = document.getElementById("live-note");
+    if (lv) lv.textContent = r.shuttle && !home ? (r.shuttle.source === "gps" ? `셔틀 실시간 위치 · ${r.shuttle.age_sec || 0}초 전` : "셔틀 위치는 운행 계획 기준으로 어림했어요") : "";
   }
-  setInterval(() => load().catch(() => {}), 30000);
+  setInterval(() => load().catch(() => {}), 15000);
   await load();
 })();
 </script>

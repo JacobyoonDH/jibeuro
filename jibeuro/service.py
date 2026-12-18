@@ -2084,7 +2084,36 @@ def live_status(app_id: str, token: str = None, share: bool = False):
                    plate=s["trip"]["plate"], shuttle=_live_position(st, trip))
         b = s["board"]
         out["board_left_min"] = T.diff(b["time"], out["now"])
+    if share:   # 가족 공유 지도: 출발 위치 → 승차 지점 걷는 길, 승차 뒤 셔틀 동선
+        ref = _ref()
+        wp = workplace(ref, app["workplace_id"])
+        out["origin"] = lastmile.parse_place(app.get("origin")) or {"name": wp["name"], "coord": wp["coord"]}
+        w = s.get("walk") or {}
+        out["walk_path"] = w.get("path")
+        if not out.get("board") and w.get("to_coord"):
+            out["board_est"] = {"name": w.get("to"), "coord": w["to_coord"]}
+        out["route"] = _share_route(s, app)
     return out
+
+
+def _share_route(s, app, keep=200):
+    """승차 지점에서 하차 지점까지의 셔틀 동선. 확정 뒤엔 실제 운행 경로에서 잘라 내고, 전엔 신청 때 안내한 예상 동선."""
+    path = None
+    trip_path = (s.get("trip") or {}).get("path") or []
+    b, d = s.get("board") or {}, s.get("drop") or {}
+    if s.get("status") == "assigned" and len(trip_path) > 1 and b.get("coord"):
+        near = lambda c: min(range(len(trip_path)), key=lambda i: lastmile.dist_m(trip_path[i], c))
+        i = near(b["coord"])
+        j = near(d["coord"]) if d.get("coord") else len(trip_path) - 1
+        path = trip_path[i:j + 1] if j > i else trip_path[i:]
+    if not path or len(path) < 2:
+        path = app.get("ride_path")
+    if not path or len(path) < 2:
+        return None
+    if len(path) > keep:
+        step = (len(path) - 1) / (keep - 1)
+        path = [path[round(k * step)] for k in range(keep)]
+    return path
 
 
 def mark_home(app_id: str, token: str):
