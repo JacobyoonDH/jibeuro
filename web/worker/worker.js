@@ -255,7 +255,7 @@ async function renderBanner() {
     const st = await API.get("/api/applications/" + id);
     const label = st.noshow ? "탑승하지 않아 노쇼로 기록됐어요" : { waiting: `${st.run || ""} 회차 확정을 기다리는 중`, assigned: `탑승 확정 · ${st.board?.time || ""} 탑승`, unassigned: "이번 편성에서 빠졌어요" }[st.status];
     el.innerHTML = `<button class="my-card" data-go="ride"><div class="t">내 신청 <b>${esc(label)}</b><br><span class="muted">${esc(wpById(st.application.workplace_id).name)} → ${esc(destById(st.application.destination_id).name)} · ${st.application.ready_time} 퇴근</span></div>›</button>`;
-  } catch { myApp.set(null); el.innerHTML = ""; }
+  } catch (e) { if (e && e.status === 404) { myApp.set(null); el.innerHTML = ""; } }   // 연결 오류로는 신청 번호를 지우지 않음
 }
 
 /* ---------------- 화면 2 ---------------- */
@@ -545,8 +545,20 @@ async function loadRide() {
   const id = myApp.get(), sh = $("#ride-sheet");
   if (!S.maps.ride) S.maps.ride = JMap.create($("#ride-map"), { zoomControl: false });
   const m = S.maps.ride;
-  if (!id) { sh.innerHTML = `<div class="grab"></div><div class="state-box" style="background:var(--soft)"><h2>신청한 귀가편이 없어요</h2><p>조건을 입력하고 합승 셔틀을 신청해 보세요.</p></div><button class="btn btn-primary btn-block" data-go="home">귀가편 찾기</button>`; return; }
-  let st; try { st = await API.get("/api/applications/" + id); } catch { myApp.set(null); return loadRide(); }
+  if (!id) {
+    // 이 브라우저에 신청 번호가 없더라도 로그인돼 있으면 서버에 오늘 신청이 있는지 한 번 더 확인
+    if (JBAuth.token() && !S.rideRecheck) { S.rideRecheck = true; try { await loadMe(); } finally { S.rideRecheck = false; } if (myApp.get()) return loadRide(); }
+    m.clear(); sh.dataset.key = "";
+    sh.innerHTML = `<div class="grab"></div><div class="state-box" style="background:var(--soft)"><h2>신청한 귀가편이 없어요</h2><p>조건을 입력하고 합승 셔틀을 신청해 보세요.</p></div><button class="btn btn-primary btn-block" data-go="home">귀가편 찾기</button>`; return;
+  }
+  let st;
+  try { st = await API.get("/api/applications/" + id); }
+  catch (e) {
+    // 신청이 정말 없을 때(404)만 지움. 공유 창을 띄우는 동안 앱이 뒤로 가거나 잠깐 연결이 끊긴 경우엔 그대로 두고 다시 시도
+    if (e && e.status === 404) { myApp.set(null); return loadRide(); }
+    if (!sh.dataset.key) { sh.innerHTML = `<div class="grab"></div><div class="state-box" style="background:var(--soft)"><h2>신청 정보를 불러오지 못했어요</h2><p>연결이 고르지 않아요. 잠시 뒤 다시 불러올게요.</p></div><button class="btn btn-line btn-block" id="ride-retry">다시 불러오기</button>`; $("#ride-retry").onclick = () => loadRide(); }
+    return;
+  }
   if (st.now) setClock({ now: st.now, custom: S.clockCustom });
   const a = st.application, wp = wpById(a.workplace_id), dest = destById(a.destination_id);
   const key = st.status + (st.published_at || "") + (st.boarded_at || "") + (st.noshow ? "N" : "");
