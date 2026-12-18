@@ -819,7 +819,8 @@ function renderClock() {
   const nm = toMin(now), dl = S.meta.service.apply_deadline_before_run_min;
   const next = runs.find((r) => toMin(r) - dl > nm);
   $("#runs").innerHTML = `<span class="lbl">오늘 밤 합승 셔틀 출발 (출발 ${dl}분 전 신청 마감)</span>` +
-    runs.map((r) => `<button type="button" class="r ${r === next ? "next" : toMin(r) - dl <= nm ? "past" : ""}${r === S.runPick ? " pick" : ""}" data-run="${r}">${r}</button>`).join("");
+    runs.map((r) => { const past = toMin(r) - dl <= nm;   // 누른 회차만 주황(자동 강조 없음), 지난 회차는 흐리게
+      return `<button type="button" class="r${past ? " past" : ""}${r === S.runPick && !past ? " next" : ""}" data-run="${r}" aria-pressed="${r === S.runPick}">${r}</button>`; }).join("");
   const lr = $("#land-runs"); if (lr) lr.innerHTML = next ? `🚐 다음 출발 <b>${next}</b> · 마감 ${addMin(next, -dl)}` : `🚐 오늘 밤 ${runs.join(" · ")}`;
 }
 
