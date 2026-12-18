@@ -36,6 +36,29 @@ class DriverRoute(unittest.TestCase):
             self.assertEqual(sum(s["board"] for s in t["stops"]), t["riders"])
             self.assertEqual(sum(s["alight"] for s in t["stops"]), t["riders"])
 
+    def test_run_start_end_and_alight(self):
+        tid = self.plan["trips"][0]["trip_id"]
+        service.driver_run({"trip_id": tid, "action": "start"})
+        t = next(x for x in service.tonight()["trips"] if x["trip_id"] == tid)
+        self.assertTrue(t["run"].get("started"))
+        k = next(i for i, s in enumerate(self.plan["trips"][0]["stops"]) if s["alight"])
+        service.driver_alight({"trip_id": tid, "stop": k})
+        t = next(x for x in service.tonight()["trips"] if x["trip_id"] == tid)
+        self.assertGreater(t["alight_done"], 0)
+        service.driver_run({"trip_id": tid, "action": "end"})
+        t = next(x for x in service.tonight()["trips"] if x["trip_id"] == tid)
+        self.assertEqual(t["position"]["phase"], "done")
+        service.driver_run({"trip_id": tid, "action": "undo"})
+        service.driver_run({"trip_id": tid, "action": "undo"})
+        t = next(x for x in service.tonight()["trips"] if x["trip_id"] == tid)
+        self.assertEqual(t["run"], {})
+        self.assertEqual(service.tonight()["checks"]["total"], 0)
+
+    def test_split_has_taxi_and_per_run(self):
+        sp = service.dashboard("normal")["plans"][0]["split"]
+        self.assertGreater(sp["taxi_total"], 0)
+        self.assertGreater(sp["per_run"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

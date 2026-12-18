@@ -60,6 +60,14 @@
   .scan .res i { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 900; font-size: 22px; background: #F2F4F6; color: #6B7684; }
   .scan .res.ok i { background: #E1F8E1; color: #04B400; } .scan .res.bad i { background: #FFE9EA; color: #E5484D; }
   .scan .res b { display: block; font-size: 17px; } .scan .res span { font-size: 13px; color: #6B7684; }
+  .runbox { margin: 12px 16px 0; background: #fff; border-radius: 16px; padding: 14px; display: grid; gap: 10px; }
+  .runbox .rs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; text-align: center; }
+  .runbox .rs div { background: #F2F4F6; border-radius: 12px; padding: 8px 4px; } .runbox .rs small { display: block; font-size: 12px; color: #6B7684; } .runbox .rs b { font-size: 18px; }
+  .runbox .st { font-size: 13px; color: #4E5968; text-align: center; }
+  .runbox button { height: 52px; border: 0; border-radius: 14px; font: inherit; font-size: 17px; font-weight: 800; background: #0F9F6E; color: #fff; }
+  .runbox button.end { background: #D6336C; } .runbox button.undo { height: 36px; font-size: 13px; background: #F2F4F6; color: #4E5968; }
+  .stop .off-btn { margin-top: 10px; width: 100%; height: 42px; border-radius: 12px; border: 1.5px solid #333D4B; background: #fff; color: #333D4B; font: inherit; font-weight: 800; }
+  .stop .off-btn.on { background: #333D4B; color: #fff; }
   .bus-mark { width: 34px; height: 34px; border-radius: 50%; background: #fff; display: grid; place-items: center; font-size: 18px; box-shadow: 0 0 0 4px rgba(15,159,110,.35); }
 </style>
 </head>
@@ -67,6 +75,7 @@
 <div class="wrap">
   <header><div class="logo">路</div><b>기사 탑승 확인</b><span class="clock" id="clock">--:--</span></header>
   <div class="trips" id="trips"></div>
+  <div class="runbox" id="runbox" hidden></div>
   <div id="map"></div>
   <div class="gps"><p id="gps-t">내 위치 보내기 꺼짐<small>켜면 승객 화면과 가족 공유 화면에 셔틀 위치가 실시간으로 보여요</small></p><button id="gps-b" class="off">켜기</button></div>
   <button class="scan-btn" id="scan-b" type="button"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg>QR 승차권 스캔</button>
@@ -86,12 +95,18 @@ async function load() {
   try { D.data = await API.get("/api/admin/driver"); } catch (e) { $("#stops").innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
   $("#clock").textContent = D.data.now;
   const trips = D.data.trips;
-  if (!trips.length) { D.trip = null; D.fitted = false; if (map) { map.clear(); map.mover("me", D.here || null, '<div class="bus-mark">🚐</div>'); } $("#trips").innerHTML = ""; $("#stops").innerHTML = `<p class="empty">아직 확정된 운행이 없어요.<br>운영 콘솔에서 운행을 확정하면 여기에 운행 순서와 승차 명단이 나와요.</p>`; $("#sum").textContent = ""; $("#route").hidden = true; return; }
+  if (!trips.length) { D.trip = null; D.fitted = false; if (map) { map.clear(); map.mover("me", D.here || null, '<div class="bus-mark">🚐</div>'); } $("#trips").innerHTML = ""; $("#stops").innerHTML = `<p class="empty">아직 확정된 운행이 없어요.<br>운영 콘솔에서 운행을 확정하면 여기에 운행 순서와 승차 명단이 나와요.</p>`; $("#sum").textContent = ""; $("#route").hidden = true; $("#runbox").hidden = true; return; }
   if (!D.trip || !trips.some((t) => t.trip_id === D.trip)) D.trip = trips[0].trip_id;
   $("#trips").innerHTML = trips.map((t) => `<button class="${t.trip_id === D.trip ? "on" : ""}" data-t="${t.trip_id}">${esc(t.trip_id)}호 · ${t.stops[0] ? t.stops[0].time : ""} 출발</button>`).join("");
   const t = trips.find((x) => x.trip_id === D.trip);
   const all = t.stops.flatMap((s) => s.riders), ok = all.filter((r) => r.boarded_at).length;
   D.count = { all: all.length, ok, left: all.filter((r) => !r.boarded_at && !r.noshow).length };
+  const last = t.stops.length ? t.stops[t.stops.length - 1] : null, run = t.run || {};
+  const offAll = t.stops.reduce((a, s) => a + (s.alight || 0), 0), offOk = t.stops.reduce((a, s) => a + (s.alighted_at ? s.alight || 0 : 0), 0);
+  const rb = $("#runbox"); rb.hidden = false;
+  rb.innerHTML = `<div class="rs"><div><small>출발</small><b>${t.stops[0] ? t.stops[0].time : "-"}</b></div><div><small>승차 확인</small><b>${ok}/${all.length}명</b></div><div><small>마지막 하차</small><b>${last ? last.time : "-"}</b></div></div>
+    <p class="st">${run.ended ? `${esc(run.ended)}에 운행을 마쳤어요 · 하차 확인 ${offOk}/${offAll}명` : run.started ? `${esc(run.started)}에 출발했어요 · 하차 확인 ${offOk}/${offAll}명` : "승객을 다 태우면 운행 시작을 눌러 주세요"}</p>
+    ${run.ended ? `<button class="undo" data-run="undo">운행 끝 취소</button>` : run.started ? `<button class="end" data-run="end">운행 끝</button><button class="undo" data-run="undo">출발 취소</button>` : `<button data-run="start">운행 시작</button>`}`;
   $("#sum").innerHTML = `승차 예정 <b>${all.length}명</b> · 탑승 확인 <b>${ok}명</b>${all.some((r) => r.noshow) ? ` · 노쇼 ${all.filter((r) => r.noshow).length}명` : ""}`;
   const stops = t.stops.filter((s) => s.riders.length || s.alight);
   // 다음에 갈 곳: 아직 못 태운 사람이 있는 승차 지점, 다 태웠으면 지금 시각 뒤의 첫 하차 지점
@@ -102,6 +117,7 @@ async function load() {
     <div class="tt"><h3><em>${s.time}</em>${esc(s.name)}${i === next ? "<u>다음</u>" : ""}</h3>
     <p class="meta">${[s.riders.length ? `승차 ${s.riders.length}명` : "", s.alight ? `하차 ${s.alight}명${s.alight_riders && s.alight_riders.length ? ` (${names(s.alight_riders)})` : ""}` : ""].filter(Boolean).join(" · ")}</p></div>
     <a class="nav" href="${kakaoTo(s)}" target="_blank" rel="noopener">길안내</a></div>
+    ${s.alight ? `<button class="off-btn${s.alighted_at ? " on" : ""}" data-alight="${s.i}" data-on="${s.alighted_at ? 1 : 0}">${s.alighted_at ? `✓ ${esc(s.alighted_at)} 하차 완료 (${s.alight}명)` : `하차 완료 (${s.alight}명)`}</button>` : ""}
     ${s.riders.length ? `<div class="riders">${s.riders.map((r) => `<div class="rider"><div><b>${esc(r.name)}</b><br><span>${esc(r.id)}</span></div><div class="st">${r.noshow ? `<span class="ns">노쇼 기록됨</span>` : `<button class="${r.boarded_at ? "on" : ""}" data-a="${r.id}" data-on="${r.boarded_at ? 1 : 0}">${r.boarded_at ? "✓ 탑승" : "탑승 확인"}</button>`}</div></div>`).join("")}</div>` : ""}</div>`).join("");
   const legs = kakaoRoute(stops), rt = $("#route");
   rt.hidden = stops.length < 2;
@@ -135,6 +151,20 @@ function scanCount() {
 }
 document.addEventListener("click", async (e) => {
   const tb = e.target.closest("[data-t]"); if (tb) { D.trip = tb.dataset.t; D.fitted = false; load(); return; }
+  const rn = e.target.closest("[data-run]");
+  if (rn) {
+    rn.disabled = true;
+    try { await API.post("/api/admin/driver/run", { trip_id: D.trip, action: rn.dataset.run }); toast({ start: "운행을 시작했어요", end: "운행을 마쳤어요. 수고하셨어요", undo: "되돌렸어요" }[rn.dataset.run]); }
+    catch (err) { toast("기록하지 못했어요. 다시 눌러 주세요"); }
+    load(); return;
+  }
+  const al = e.target.closest("[data-alight]");
+  if (al) {
+    al.disabled = true;
+    try { await API.post("/api/admin/driver/alight", { trip_id: D.trip, stop: +al.dataset.alight, undo: al.dataset.on === "1" }); toast(al.dataset.on === "1" ? "하차 확인을 취소했어요" : "하차를 확인했어요"); }
+    catch (err) { toast("기록하지 못했어요. 다시 눌러 주세요"); }
+    load(); return;
+  }
   const b = e.target.closest("[data-a]");
   if (b) {
     b.disabled = true;

@@ -364,6 +364,16 @@ async def driver_board(request: Request):
     return _out(service.driver_board(await request.json()))
 
 
+@app.post("/api/admin/driver/run")
+async def driver_run(request: Request):
+    return _out(service.driver_run(await request.json()))
+
+
+@app.post("/api/admin/driver/alight")
+async def driver_alight(request: Request):
+    return _out(service.driver_alight(await request.json()))
+
+
 @app.post("/api/admin/driver/position")
 async def driver_position(request: Request):
     return _out(service.driver_position(await request.json()))

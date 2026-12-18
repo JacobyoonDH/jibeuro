@@ -119,6 +119,40 @@ function renderDemandModel() {
 }
 
 /* 운행 조건 바꿔 보기: 백그라운드 계산을 기다렸다가 표로 */
+/* 운행 조건 비교: 최소 탑승 인원 × 하루 예산 (계산이 수십 초 걸려 백그라운드에서 받음) */
+async function loadSens() {
+  const box = $("#sens"); if (!box) return; clearTimeout(C.sensT);
+  let r; try { r = await API.get("/api/admin/sensitivity?level=" + C.level); } catch (e) { box.innerHTML = `<p class="muted small">계산하지 못했어요: ${esc(e.message)}</p>`; return; }
+  if (r.status === "running") {
+    box.innerHTML = `<p class="muted small">조건 ${r.total}가지를 계산하는 중이에요 (${r.done}/${r.total}) · 1분 안팎 걸려요</p>`;
+    C.sensT = setTimeout(loadSens, 3000); return;
+  }
+  if (r.status === "error") { box.innerHTML = `<p class="muted small">계산하지 못했어요: ${esc(r.error || "")}</p>`; return; }
+  const cell = (m, b) => r.rows.find((x) => x.min_riders === m && x.budget === b);
+  box.innerHTML = `<table class="sens-t"><tr><th class="r">최소 인원 · 예산</th>${r.budgets.map((b) => `<th>${b / 10000}만 원</th>`).join("")}</tr>` +
+    r.min_riders.map((m) => `<tr><th class="r">${m}명</th>${r.budgets.map((b) => {
+      const c = cell(m, b); if (!c || !c.served) return `<td class="none">운행 없음</td>`;
+      const cur = m === r.current.min_riders && b === r.current.budget;
+      const cheaper = c.taxi_total && c.cost <= c.taxi_total;
+      return `<td class="${cur ? "cur" : ""}"><b>${c.served}명 · ${c.trips}회</b><br><small>회당 ${c.per_run}명 · 1인 ${c.cost_per_rider.toLocaleString()}원</small><br><small class="${cheaper ? "good" : ""}">택시 합 대비 ${c.taxi_total ? (cheaper ? "더 쌈" : `+${Math.round(100 * (c.cost - c.taxi_total) / c.taxi_total)}%`) : "-"} · 자치구 1인 ${(c.district_per_rider || 0).toLocaleString()}원</small></td>`;
+    }).join("")}</tr>`).join("") + `</table><p class="muted small">굵은 테두리가 지금 설정이에요. 최소 인원을 올리면 회당 탑승은 늘지만 태우는 사람은 줄어요. 신청 ${r.total_applications}건 · ${r.finished_at || ""} 계산</p>`;
+}
+/* 여러 번 돌린 평균(가상 신청 6번씩, 편성 엔진 그대로, 2026-12-18). 근로자 요금·상인회 1인 6,050원은 그대로 둔 계산 */
+const STAGES = [
+  { name: "실증", apps: 58, min: 2, per_run: 2.5, per_rider: 18142, district: 7627, cover: 67 },
+  { name: "확대", apps: 116, min: 4, per_run: 4.6, per_rider: 11553, district: 1173, cover: 47 },
+  { name: "지원 없이 운영", apps: 174, min: 5, per_run: 5.8, per_rider: 9226, district: 0, cover: 34 },
+];
+function renderStages() {
+  const box = $("#stages"); if (!box || !C.dash) return;
+  const p = C.dash.plans.find((x) => x.plan_id === C.sel) || C.dash.plans[0], sp = p && p.split;
+  const now = sp && sp.riders ? sp.per_run : null, goal = STAGES[STAGES.length - 1];
+  box.innerHTML = `<table class="stage-t"><tr><th>단계</th><th>하루 신청</th><th>최소 인원</th><th>회당 탑승</th><th>1인 운행비</th><th>자치구 1인</th><th>셔틀 필요 중 탑승</th></tr>${STAGES.map((g, i) =>
+    `<tr class="${i === STAGES.length - 1 ? "goal" : ""}"><td><b>${g.name}</b></td><td>${g.apps}건</td><td>${g.min}명</td><td>${g.per_run}명</td><td>${g.per_rider.toLocaleString()}원</td><td><b>${g.district ? g.district.toLocaleString() + "원" : "0원"}</b></td><td>${g.cover}%</td></tr>`).join("")}</table>
+    ${now != null ? `<div class="stage-now">지금 고른 운행안(모의 1회)은 회당 <b>${now}명</b>, 자치구 1인 <b>${sp.district_per_rider.toLocaleString()}원</b>이에요. 지원 없이 운영하려면 회당 <b>${goal.per_run}명</b>, 지금보다 <b>${Math.max(0, goal.per_run - now).toFixed(1)}명</b> 더 태워야 해요.</div>` : ""}
+    <p class="muted small">단계마다 가상 신청을 6번 새로 뽑아 앱의 편성 엔진으로 돌린 평균이에요(모의 결과, 현장 확인 전). 근로자 요금과 상인회 1인 분담(6,050원)은 그대로 둔 계산이에요. 마지막 단계는 신청이 지금의 약 3배일 때예요.</p>`;
+}
+
 function renderPot() {
   const p = C.dash.potential, box = $("#pot"); if (!box) return;
   if (!p || !p.ok) { box.innerHTML = `<p class="muted">생활이동 자료가 없어요</p>`; return; }
@@ -149,6 +183,7 @@ async function load(keepSel = false) {
   C.view = C.sel; C.focus = null;
   render();
   if (C.tab === "analysis") renderPot();
+  loadSens();
 }
 async function loadCopilot(seq, level) {
   if (C.dash.engines.copilot?.stub || /AI 요약/.test(JSON.stringify(C.dash.copilot.evidence || []))) return;
@@ -205,6 +240,8 @@ function render() {
   $("#wp-foot").innerHTML = `참여 사업장 : ${s.by_workplace.map((w) => `${esc(w.name.replace(/ \S+층$| B1$/, ""))} ${w.count}`).join(" · ")}<br>앱 신청 <b class="src-w">${s.worker}건</b> + ${C.meta.engines.demand.stub ? "가상" : "예측"} 신청 ${s.synthetic}건 · 수요 수준 ${s.level_label}`;
   document.querySelectorAll("#level button").forEach((b) => b.classList.toggle("on", b.dataset.level === C.level));
 
+  const sn = $("#sim-note");
+  if (sn) sn.innerHTML = `<b>모의 1회</b> 오늘 앱 신청 ${s.worker_all ?? s.worker}건과 예측 신청 ${s.synthetic}건(수요 수준 ${esc(s.level_label)})으로 만든 하룻밤 편성이에요. 예측 신청은 뽑을 때마다 조금씩 달라서, 여러 번 돌린 평균은 아래 '자치구 지원을 줄여 가는 단계'에 있어요.`;
   // 코파일럿
   $("#cp-time").textContent = d.copilot.updated_at + " 업데이트";
   $("#cp-list").innerHTML = d.copilot.bullets.map((b) => `<li>${esc(b)}</li>`).join("");
@@ -220,6 +257,7 @@ function render() {
   } else ban.classList.add("hidden");
 
   renderPlans();
+  renderStages();
   drawMap();
   renderDetail(d.plans.find((p) => p.plan_id === C.sel));
   renderCands(d.plans, d.plans.find((p) => p.plan_id === C.sel));
@@ -252,7 +290,7 @@ function renderPlans() {
       <div class="t">${esc(p.title)} ${p.recommended ? '<span class="rec-badge">추천</span>' : ""} ${pubHere && pubHere.plan.plan_id === p.plan_id ? '<span class="pub-badge">확정됨</span>' : ""}</div>
       <p>${esc(p.description)}</p>
       <div class="m"><span>비용<b>${manwon(p.total_cost)}</b></span><span>지원<b>${p.served}명</b></span><span>${p.kind === "direct" ? "환승 대기" : "평균 환승 대기"}<b>${p.kind === "direct" ? "0분" : "약 " + Math.round(p.avg_transfer_wait_min) + "분"}</b></span></div>
-      <div class="m2">편성률 ${Math.round((p.metrics.fill_rate || 0) * 100)}% · 회차 ${p.trips.length}개 · 예산의 ${Math.round(p.budget_ratio * 100)}% · 미편성 ${p.unassigned.length}명${p.metrics.candidates ? ` · 후보 ${p.metrics.candidates}개 비교` : ""}${p.metrics.cost_per_rider ? ` · 1인당 ${p.metrics.cost_per_rider.toLocaleString()}원` : ""}</div></button>`).join("");
+      <div class="m2">편성률 ${Math.round((p.metrics.fill_rate || 0) * 100)}% · 회차 ${p.trips.length}개 · 예산의 ${Math.round(p.budget_ratio * 100)}% · 미편성 ${p.unassigned.length}명${p.metrics.candidates ? ` · 후보 ${p.metrics.candidates}개 비교` : ""}${p.metrics.cost_per_rider ? ` · 1인당 ${p.metrics.cost_per_rider.toLocaleString()}원` : ""}</div>${p.split && p.split.riders ? `<div class="m2">회당 평균 ${p.split.per_run}명 · 같은 사람들 택시 합 ${p.split.taxi_total.toLocaleString()}원 · 자치구 1인 ${p.split.district_per_rider.toLocaleString()}원</div>` : ""}</button>`).join("");
   const sel = selP;
   $("#publish").textContent = `${sel.title.split(" · ")[0]}로 운행 확정 · 신청자 알림 발송`;
   $("#publish").disabled = sel.served === 0;
@@ -343,7 +381,7 @@ function renderDetail(plan, tripsEl = $("#trips"), unEl = $("#unassigned")) {
     : `<div class="empty">모든 신청이 배정됐어요</div>`);
 }
 
-$("#plans").addEventListener("click", (e) => { const b = e.target.closest("[data-plan]"); if (b) { C.sel = C.view = b.dataset.plan; C.focus = null; renderPlans(); drawMap(); renderDetail(C.dash.plans.find((p) => p.plan_id === C.sel)); } });
+$("#plans").addEventListener("click", (e) => { const b = e.target.closest("[data-plan]"); if (b) { C.sel = C.view = b.dataset.plan; C.focus = null; renderPlans(); renderStages(); drawMap(); renderDetail(C.dash.plans.find((p) => p.plan_id === C.sel)); } });
 $("#view-toggle").addEventListener("click", (e) => { const b = e.target.closest("[data-view]"); if (b) { C.view = b.dataset.view; C.focus = null; document.querySelectorAll("#view-toggle button").forEach((x) => x.classList.toggle("on", x === b)); drawMap(); } });
 $("#basis").addEventListener("click", (e) => { const b = e.target.closest("[data-basis]"); if (b && b.dataset.basis !== C.basis) { C.basis = b.dataset.basis; load(); } });
 $("#level").addEventListener("click", (e) => { const b = e.target.closest("[data-level]"); if (b) { C.level = b.dataset.level; document.querySelectorAll("#level button").forEach((x) => x.classList.toggle("on", x === b)); load(); } });
@@ -382,11 +420,19 @@ async function loadTonight() {
     $("#tn-groups").innerHTML = repeatHtml(r.repeat); return;
   }
   $("#tn-sub").textContent = `운영 시각 ${r.now}`;
+  const kp = $("#tn-kpi");
+  if (kp) {
+    const ride = r.trips.reduce((a, t) => a + t.riders, 0), ok = r.trips.reduce((a, t) => a + t.boarded, 0), ck = r.checks || {};
+    const rate = ride ? Math.round(100 * ok / ride) : 0;
+    kp.innerHTML = `<div class="kpi"><span>제약 위반</span><b class="${ck.total ? "bad" : "good"}">${ck.total || 0}건</b><em>정원 ${ck.capacity || 0} · 최소 인원 ${ck.min_riders || 0} · 예산 ${ck.budget || 0} · 목표 0건</em></div>
+      <div class="kpi"><span>QR 탑승 확인</span><b class="${rate >= 85 ? "good" : ""}">${ok}/${ride}명 · ${rate}%</b><em>목표 85% 이상</em></div>
+      <div class="kpi"><span>운행 끝난 회차</span><b>${r.trips.filter((t) => t.position?.phase === "done").length}/${r.trips.length}회</b><em>기사 화면 '운행 끝' 또는 시각표</em></div>`;
+  }
   const ph = (p) => !p ? "-" : p.phase === "done" ? "운행 끝" : p.phase === "moving" ? `이동 중 · 다음 ${esc(p.next || "")}` : p.phase === "before" ? "출발 전" : esc(p.phase || "");
   if (C.tnOpen == null && r.trips.length) C.tnOpen = (r.trips.find((t) => t.app_riders) || r.trips[0]).i;   // 실제 신청이 있는 회차를 먼저 펼침
   const stopRow = (s, k) => `<li><i>${k + 1}</i><em>${s.time}</em><span>${esc(s.name)}</span><span class="muted">${[s.board ? `승차 ${s.board}명 중 ${s.boarded}명 확인${s.noshow ? ` · 노쇼 ${s.noshow}` : ""}` : "", s.alight ? `하차 ${s.alight}명` : ""].filter(Boolean).join(" · ")}</span></li>`;
-  $("#tn-trips").innerHTML = `<table><tr><th>회차</th><th>출발</th><th>마지막 하차</th><th>탑승 확인</th><th>노쇼</th><th>셔틀 위치</th></tr>${r.trips.map((t) => { const stops = (t.stops || []).filter((s) => s.board || s.alight); return `<tr class="tn-row${C.tnOpen === t.i ? " open" : ""}" data-tn="${t.i}"><td><i class="sw" style="background:${tripColor(t.i)}"></i>${t.i + 1}회차</td><td>${t.depart}</td><td>${esc(t.last)}</td><td><b>${t.boarded}</b>/${t.riders}명${t.app_riders ? ` <span class="muted small">(앱 ${t.app_riders})</span>` : ""}</td><td>${t.noshow || "-"}</td><td>${ph(t.position)} <span class="muted small">${t.position?.source === "gps" ? "기사 GPS" : "시각표 추정"}</span></td></tr>`
-    + (C.tnOpen === t.i ? `<tr class="tn-detail"><td colspan="6"><div class="tn-d-h"><b>${t.i + 1}회차 경유 순서 · ${stops.length}곳</b><a class="btn btn-line btn-sm" style="white-space:nowrap" href="/driver/?trip=${encodeURIComponent(t.trip_id)}" target="_blank" rel="noopener">이 회차 기사 화면 열기</a></div><ol class="tn-stops">${stops.map(stopRow).join("")}</ol></td></tr>` : ""); }).join("")}</table><p class="muted small" style="margin:8px 0 0">회차를 누르면 경유 순서와 정류 지점별 탑승 확인이 보여요.</p>`;
+  $("#tn-trips").innerHTML = `<table><tr><th>회차</th><th>출발</th><th>마지막 하차</th><th>탑승 확인</th><th>하차 확인</th><th>노쇼</th><th>셔틀 위치</th></tr>${r.trips.map((t) => { const stops = (t.stops || []).filter((s) => s.board || s.alight); return `<tr class="tn-row${C.tnOpen === t.i ? " open" : ""}" data-tn="${t.i}"><td><i class="sw" style="background:${tripColor(t.i)}"></i>${t.i + 1}회차</td><td>${t.depart}</td><td>${esc(t.last)}</td><td><b>${t.boarded}</b>/${t.riders}명${t.app_riders ? ` <span class="muted small">(앱 ${t.app_riders})</span>` : ""}</td><td>${t.alight_done}/${t.alight_total}명</td><td>${t.noshow || "-"}</td><td>${ph(t.position)} <span class="muted small">${t.position?.source === "gps" ? "기사 GPS" : t.position?.source === "driver" ? `기사 ${esc(t.run?.ended || "")} 운행 끝` : t.run?.started ? `기사 ${esc(t.run.started)} 출발` : "시각표 추정"}</span></td></tr>`
+    + (C.tnOpen === t.i ? `<tr class="tn-detail"><td colspan="7"><div class="tn-d-h"><b>${t.i + 1}회차 경유 순서 · ${stops.length}곳</b><a class="btn btn-line btn-sm" style="white-space:nowrap" href="/driver/?trip=${encodeURIComponent(t.trip_id)}" target="_blank" rel="noopener">이 회차 기사 화면 열기</a></div><ol class="tn-stops">${stops.map(stopRow).join("")}</ol></td></tr>` : ""); }).join("")}</table><p class="muted small" style="margin:8px 0 0">회차를 누르면 경유 순서와 정류 지점별 탑승 확인이 보여요.</p>`;
   if (!C.tnMap) C.tnMap = JMap.create($("#tn-map"), { scroll: true });
   const m = C.tnMap, plan = C.pub.published?.plan; m.clear(); const pts = [];
   (plan?.trips || []).forEach((t, i) => { const on = C.tnOpen === i; m.line(t.path, { color: tripColor(i), weight: on ? 6 : 4, opacity: on ? .9 : (C.tnOpen >= 0 ? .3 : .5) }); pts.push(t.path);
@@ -423,7 +469,13 @@ function splitLine(sp) {
   const part = (k, name, n) => `<span class="sp-part"><i class="sp-dot ${k}"></i>${name} <b>${w(n)}</b></span>`;
   return `<div class="split"><div class="sp-row"><span class="sp-total">운행비 <b>${w(sp.cost)}</b></span><span class="sp-eq">=</span>${part("w", "근로자 요금", sp.worker)}<span class="sp-eq">+</span>${part("m", "상인회", sp.merchant)}<span class="sp-eq">+</span>${part("d", "자치구", sp.district)}</div>
     <div class="sp-bar"><i class="w" style="width:${pct(sp.worker)}%"></i><i class="m" style="width:${pct(sp.merchant)}%"></i><i class="d" style="width:${pct(sp.district)}%"></i></div>
-    <div class="muted small">탑승 ${sp.riders}명 · 1인 운행비 ${w(sp.per_rider_cost)} 가운데 근로자가 내는 돈은 평균 ${w(sp.per_rider_fare)}</div></div>`;
+    <div class="muted small">탑승 ${sp.riders}명 · 1인 운행비 ${w(sp.per_rider_cost)} 가운데 근로자가 내는 돈은 평균 ${w(sp.per_rider_fare)}</div>${taxiLine(sp)}</div>`;
+}
+/* 같은 사람들이 각자 택시를 탔을 때와 비교, 회당 탑승 인원 */
+function taxiLine(sp) {
+  if (!sp || !sp.taxi_total || !sp.cost) return "";
+  const d = Math.round(100 * (sp.cost - sp.taxi_total) / sp.taxi_total);
+  return `<div class="sp-taxi">회당 평균 <b>${sp.per_run}명</b> 탑승 · 같은 ${sp.riders}명이 각자 심야 택시를 타면 <b>${sp.taxi_total.toLocaleString()}원</b>이라 셔틀 운행비가 ${d > 0 ? `<b>${d}% 비싸요</b>` : `<b>${-d}% 싸요</b>`} · 자치구 몫 1인 ${sp.district_per_rider.toLocaleString()}원</div>`;
 }
 /* 운행안을 확정(게시)한 뒤에 들어온 새 신청: 다시 확정해야 이 신청이 반영된다는 걸 어느 탭에서든 보이게 */
 function renderNewApps() {
@@ -444,7 +496,7 @@ function renderResult() {
   const pub = C.pub.published;
   if (!pub) { $("#result-box").innerHTML = `<h3>확정된 운행안</h3><div class="empty">아직 확정한 운행안이 없어요. 편성 화면에서 운행안을 확정하면 여기서 회차별로 따라가요.</div>`; return; }
   const p = pub.plan;
-  $("#result-box").innerHTML = `<div class="detail-h"><h3>확정된 운행안 · ${esc(p.title)}</h3><span class="muted small">${pub.published_at} 확정 · 수요 수준 ${(C.meta.demand_levels[pub.level] || {}).label || "보통"} · 배정 ${p.served}명 · 미편성 ${p.unassigned.length}명 · 비용 ${p.total_cost.toLocaleString()}원</span></div>${splitLine(pub.split)}`;
+  $("#result-box").innerHTML = `<div class="detail-h"><h3>확정된 운행안 · ${esc(p.title)}</h3><span class="muted small">${pub.published_at} 확정 · 수요 수준 ${(C.meta.demand_levels[pub.level] || {}).label || "보통"} · 배정 ${p.served}명 · 미편성 ${p.unassigned.length}명 · 비용 ${p.total_cost.toLocaleString()}원</span></div>${splitLine(pub.split)}<div class="kpis" id="tn-kpi"></div>`;
 }
 function renderLog() {
   if (!C.pub) return;

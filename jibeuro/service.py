@@ -1439,7 +1439,7 @@ def _optimize(data):
     hit = _opt_cache.get(key)
     if hit is None:
         hit = to_dict(list(registry.get("optimizer").optimize(data)))
-        if len(_opt_cache) >= 24:
+        if len(_opt_cache) >= 40:
             _opt_cache.pop(next(iter(_opt_cache)))
         _opt_cache[key] = hit
     return copy.deepcopy(hit)
@@ -1492,6 +1492,7 @@ def _dashboard(level: str = "normal"):
     for p in plans:
         _mark_trip_fares(p, apps_d, ref)
         _mark_trip_real(p, apps_d, ref)
+        p["split"] = cost_split(p, apps_d, ref)   # 회당 탑승 인원·같은 사람 택시 합·자치구 1인 몫
     if routing.available():   # 회차 경로를 도로 기준으로 (키 없으면 그대로). 카카오 호출을 한꺼번에 나눠 보내 기다림을 줄임
         from concurrent.futures import ThreadPoolExecutor
         trips = [t for p in plans for t in p["trips"] if len([s_ for s_ in t["stops"] if s_.get("coord")]) >= 2]
@@ -1528,8 +1529,8 @@ def _dashboard(level: str = "normal"):
 # 운행 조건 민감도: 예산·하룻밤 회차·소형 차량을 바꾸면 편성률·1인당 비용이 어떻게 달라지나
 # 계산이 수십 초 걸려서 백그라운드에서 돌리고, 같은 조건이면 결과를 다시 씀
 # ---------------------------------------------------------------------------
-SENS_BUDGETS = (200000, 250000, 300000, 350000)
-SENS_RUNS = (3, 4, 5)
+SENS_BUDGETS = (250000, 300000, 350000)
+SENS_MIN_RIDERS = (2, 3, 4, 5)
 _sens = {}          # key -> {"status", "rows", ...}
 
 
@@ -1539,21 +1540,25 @@ def _sens_key(level, apps, ref):
 
 
 def _sens_run(key, level, apps, ref):
-    opt = registry.get("optimizer")
     rows = []
+    apps_d = [to_dict(a) for a in apps]
     try:
-        for van in (False, True):
-            veh = ref["vehicles"] if van else ref["vehicles"][:1]
+        for mr in SENS_MIN_RIDERS:
             for b in SENS_BUDGETS:
-                for runs in SENS_RUNS:
-                    pol = dict(ref["policy"], daily_budget=b, max_runs_per_night=runs)
-                    data = DispatchInput(service_date=service_date(), demand_level=level, applications=apps,
-                                         vehicles=veh, policy=pol, reference=ref)
-                    plan = opt._plan(data, "mixed") if hasattr(opt, "_plan") else max(opt.optimize(data), key=lambda p: p.served)
-                    rows.append({"small_vehicle": van, "budget": b, "runs": runs, "served": plan.served,
-                                 "cost": plan.total_cost, "trips": len(plan.trips),
-                                 "cost_per_rider": round(plan.total_cost / plan.served) if plan.served else 0})
-                    _sens[key]["done"] = len(rows)
+                r = copy.deepcopy(ref)
+                r["policy"].update(daily_budget=b, min_riders_per_run=mr)
+                data = DispatchInput(service_date=service_date(), demand_level=level, applications=apps,
+                                     vehicles=r["vehicles"], policy=r["policy"], reference=r)
+                plans = _optimize(data)
+                plan = next((p for p in plans if p.get("recommended")), plans[0]) if plans else None
+                if plan and plan.get("served"):
+                    sp = cost_split(plan, apps_d, r)
+                    rows.append({"min_riders": mr, "budget": b, "served": plan["served"], "cost": plan["total_cost"],
+                                 "trips": len(plan["trips"]), "cost_per_rider": sp["per_rider_cost"], "per_run": sp["per_run"],
+                                 "taxi_total": sp["taxi_total"], "district_per_rider": sp["district_per_rider"]})
+                else:
+                    rows.append({"min_riders": mr, "budget": b, "served": 0, "cost": 0, "trips": 0})
+                _sens[key]["done"] = len(rows)
         _sens[key].update(status="done", rows=rows, finished_at=now_kst().strftime("%H:%M"))
     except Exception as e:  # noqa: 화면에는 실패만 알림
         _sens[key].update(status="error", error=f"{type(e).__name__}: {e}")
@@ -1565,17 +1570,16 @@ def sensitivity(level: str = "normal"):
         level = "normal"
     _, apps = _dispatch_applications(level)
     key = _sens_key(level, apps, ref)
-    cur = {"budget": ref["policy"]["daily_budget"], "runs": ref["policy"].get("max_runs_per_night"),
-           "small_vehicle": len(ref["vehicles"]) > 1}
+    cur = {"budget": ref["policy"]["daily_budget"], "min_riders": ref["policy"].get("min_riders_per_run", 2)}
     with _lock:
         job = _sens.get(key)
         if job is None:
             if len(_sens) > 12:
                 _sens.clear()
-            job = _sens[key] = {"status": "running", "done": 0, "total": 2 * len(SENS_BUDGETS) * len(SENS_RUNS)}
+            job = _sens[key] = {"status": "running", "done": 0, "total": len(SENS_BUDGETS) * len(SENS_MIN_RIDERS)}
             threading.Thread(target=_sens_run, args=(key, level, apps, ref), daemon=True).start()
     return {"level": level, "total_applications": len(apps), "current": cur, "budgets": SENS_BUDGETS,
-            "runs": SENS_RUNS, **{k: v for k, v in job.items()}}
+            "min_riders": SENS_MIN_RIDERS, **{k: v for k, v in job.items()}}
 
 
 def _rider_fare(trip: dict, rid: str, app, ref) -> int:
@@ -1592,6 +1596,17 @@ def _rider_fare(trip: dict, rid: str, app, ref) -> int:
         except Exception:
             pass
     return int(fare or 0)
+
+
+def _rider_taxi(app, ref) -> int:
+    """이 사람이 근무지(출발지)에서 목적지까지 혼자 심야 택시를 탔을 때 요금(도로 ≈ 직선 × 1.4)."""
+    try:
+        wp, dest = workplace(ref, app["workplace_id"]), destination(ref, app["destination_id"])
+        o_, p_ = lastmile.parse_place(app.get("origin")), lastmile.parse_place(app.get("place"))
+        d = lastmile.dist_m((o_ or wp)["coord"], (p_ or {}).get("coord") or dest["coord"]) * 1.4
+        return int(fares.taxi_fare(d, d / lastmile.TAXI_M_PER_MIN, app["ready_time"]))
+    except Exception:
+        return 0
 
 
 def _mark_trip_fares(plan: dict, apps: list, ref=None):
@@ -1611,16 +1626,20 @@ def cost_split(plan: dict, apps: list, ref=None) -> dict:
     by_id = {a["id"]: a for a in apps}
     fares = 0
     riders = 0
+    taxi = 0
     for trip in plan["trips"]:
         for rid in trip["riders"]:
             riders += 1
             fares += _rider_fare(trip, rid, by_id.get(rid), ref)
+            taxi += _rider_taxi(by_id[rid], ref) if rid in by_id else 0
     cost = int(plan["total_cost"])
     fares = min(fares, cost)
     rest = cost - fares
     district = int(round(rest * float(ref["policy"].get("subsidy_ratio", 0.5)), -2))
     return {"cost": cost, "riders": riders, "worker": fares, "merchant": rest - district, "district": district,
-            "per_rider_cost": round(cost / riders) if riders else 0, "per_rider_fare": round(fares / riders) if riders else 0}
+            "per_rider_cost": round(cost / riders) if riders else 0, "per_rider_fare": round(fares / riders) if riders else 0,
+            "runs": len(plan["trips"]), "per_run": round(riders / len(plan["trips"]), 1) if plan["trips"] else 0,
+            "taxi_total": taxi, "district_per_rider": round(district / riders) if riders else 0}
 
 
 def publish(body: dict):
@@ -1710,7 +1729,7 @@ WEEK_KO = "월화수목금토일"
 def _live(st):
     lv = st.get("live") or {}
     st["live"] = lv
-    for k in ("positions", "home", "shares", "auto_done", "boarded_by", "boarded_clock"):
+    for k in ("positions", "home", "shares", "auto_done", "boarded_by", "boarded_clock", "runs", "alighted"):
         lv.setdefault(k, {})
     return lv
 
@@ -1897,6 +1916,7 @@ def tonight():
     if not pub:
         return {"published": False, "now": clock_now(st), "repeat": repeat}
     trips = []
+    lv = _live(st)
     for i, t in enumerate(pub["plan"]["trips"]):
         riders = t["riders"]
         trips.append({"i": i, "trip_id": t["trip_id"], "depart": t["depart"], "riders": len(riders),
@@ -1904,14 +1924,27 @@ def tonight():
                       "noshow": sum(1 for r in riders if (apps.get(r) or {}).get("noshow")),
                       "app_riders": sum(1 for r in riders if r in apps),
                       "last": (t["stops"][-1]["name"] if t["stops"] else ""), "position": _live_position(st, t),
-                      "vehicle_name": t.get("vehicle_name"),
+                      "vehicle_name": t.get("vehicle_name"), "run": lv["runs"].get(t["trip_id"]) or {},
+                      "alight_done": sum(len(s.get("alight", [])) for k, s in enumerate(t["stops"]) if lv["alighted"].get(f"{t['trip_id']}#{k}")),
+                      "alight_total": sum(len(s.get("alight", [])) for s in t["stops"]),
                       "stops": [{"name": s["name"].split(" (")[0], "time": s["time"], "board": len(s.get("board", [])),
                                  "boarded": sum(1 for r in s.get("board", []) if st["boardings"].get(r)),
                                  "noshow": sum(1 for r in s.get("board", []) if (apps.get(r) or {}).get("noshow")),
                                  "alight": len(s.get("alight", []))} for s in t["stops"]]})
     return {"published": True, "published_at": pub["published_at"], "plan_title": pub["plan"]["title"], "now": clock_now(st),
             "trips": trips, "groups": _share_groups(pub["plan"], st, ref), "repeat": repeat,
-            "cost": pub["plan"]["total_cost"], "budget": ref["policy"]["daily_budget"]}
+            "cost": pub["plan"]["total_cost"], "budget": ref["policy"]["daily_budget"],
+            "checks": _plan_checks(pub["plan"], ref)}
+
+
+def _plan_checks(plan, ref):
+    """기획안 성과 지표 '제약 위반 0건': 정원·예산·최소 인원을 확정안에서 다시 셈."""
+    pol = ref["policy"]
+    cap = {v.get("name"): v.get("capacity") for v in ref["vehicles"]}
+    over_cap = sum(1 for t in plan["trips"] if cap.get(t.get("vehicle_name")) and len(t["riders"]) > cap[t.get("vehicle_name")])
+    under_min = sum(1 for t in plan["trips"] if len(t["riders"]) < pol.get("min_riders_per_run", 2))
+    over_budget = 1 if plan["total_cost"] > pol["daily_budget"] else 0
+    return {"capacity": over_cap, "min_riders": under_min, "budget": over_budget, "total": over_cap + under_min + over_budget}
 
 
 def driver_trips():
@@ -1933,12 +1966,13 @@ def driver_trips():
     trips = []
     for t in pub["plan"]["trips"]:
         stops = []
-        for s in t["stops"]:
+        for k, s in enumerate(t["stops"]):
             off = [who(aid) for aid in s.get("alight", [])]
-            stops.append({"name": s["name"].split(" (")[0], "time": s["time"], "coord": s["coord"],
-                          "riders": [who(aid) for aid in s.get("board", [])], "alight": len(off), "alight_riders": off})
+            stops.append({"i": k, "name": s["name"].split(" (")[0], "time": s["time"], "coord": s["coord"],
+                          "riders": [who(aid) for aid in s.get("board", [])], "alight": len(off), "alight_riders": off,
+                          "alighted_at": lv["alighted"].get(f"{t['trip_id']}#{k}")})
         trips.append({"trip_id": t["trip_id"], "vehicle_name": t["vehicle_name"], "stops": stops, "path": t["path"],
-                      "position": lv["positions"].get(t["trip_id"])})
+                      "position": lv["positions"].get(t["trip_id"]), "run": lv["runs"].get(t["trip_id"]) or {}})
     real = set(apps)
     trips.sort(key=lambda t: (not any(r["id"] in real for s in t["stops"] for r in s["riders"]), t["trip_id"]))
     return {"trips": trips, "now": clock_now(st), "published_at": pub["published_at"]}
@@ -2026,6 +2060,49 @@ def driver_position(body: dict):
     return {"ok": True}
 
 
+def driver_run(body: dict):
+    """기사 화면 '운행 시작'·'운행 끝' (undo 면 되돌림). 운영 시각으로 기록."""
+    tid, action = body.get("trip_id"), body.get("action")
+    if action not in ("start", "end", "undo"):
+        raise ValueError("action 은 start·end·undo 중 하나예요")
+    with _lock:
+        st = _load()
+        pub = st.get("published")
+        if not pub or not any(t["trip_id"] == tid for t in pub["plan"]["trips"]):
+            return {"error": "not_found", "detail": "확정된 운행이 아니에요"}, 404
+        runs = _live(st)["runs"]
+        r = runs.setdefault(tid, {})
+        if action == "start":
+            r["started"] = clock_now(st)
+            r.pop("ended", None)
+        elif action == "end":
+            r.setdefault("started", clock_now(st))
+            r["ended"] = clock_now(st)
+        else:
+            r.pop("ended", None) if r.get("ended") else r.pop("started", None)
+        _save(st)
+        return {"ok": True, "run": r}
+
+
+def driver_alight(body: dict):
+    """기사 화면 정류 지점별 '하차 완료' (undo 면 되돌림)."""
+    tid, idx = body.get("trip_id"), body.get("stop")
+    with _lock:
+        st = _load()
+        pub = st.get("published")
+        trip = next((t for t in (pub or {}).get("plan", {}).get("trips", []) if t["trip_id"] == tid), None) if pub else None
+        if not trip or not isinstance(idx, int) or not (0 <= idx < len(trip["stops"])):
+            return {"error": "not_found", "detail": "확정된 운행의 정류 지점이 아니에요"}, 404
+        al = _live(st)["alighted"]
+        k = f"{tid}#{idx}"
+        if body.get("undo"):
+            al.pop(k, None)
+        else:
+            al[k] = clock_now(st)
+        _save(st)
+        return {"ok": True, "at": al.get(k)}
+
+
 def _trip_estimate(trip, now):
     """기사 위치가 없을 때: 운행 시각표(운영 시각)로 경로 위 예상 위치."""
     stops, path = trip["stops"], trip["path"] or [s["coord"] for s in trip["stops"]]
@@ -2050,6 +2127,9 @@ def _trip_estimate(trip, now):
 
 def _live_position(st, trip):
     lv = _live(st)
+    run = lv["runs"].get(trip["trip_id"]) or {}
+    if run.get("ended"):   # 기사가 '운행 끝'을 누름
+        return {"coord": trip["stops"][-1]["coord"] if trip["stops"] else None, "phase": "done", "next": None, "source": "driver"}
     p = lv["positions"].get(trip["trip_id"])
     if p:
         age = (now_kst() - dt.datetime.fromisoformat(p["at"])).total_seconds()
@@ -2057,6 +2137,8 @@ def _live_position(st, trip):
             e = _trip_estimate(trip, clock_now(st)) or {}
             return {"phase": e.get("phase"), "next": e.get("next"), "coord": p["coord"], "source": "gps", "age_sec": int(age)}
     e = _trip_estimate(trip, clock_now(st))
+    if e and run.get("started") and e.get("phase") in ("before", "done"):   # 기사가 출발을 알렸으면 시각표와 달라도 '이동 중'
+        e = {**e, "phase": "moving", "next": e.get("next") or (trip["stops"][-1]["name"].split(" (")[0] if trip["stops"] else None)}
     return {**e, "source": "plan"} if e else None
 
 

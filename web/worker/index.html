@@ -47,7 +47,7 @@
     </div>
     <div id="land-kakao"></div>
     <label>이름 <small>(처음 한 번만)</small></label><input name="name" placeholder="예: 김동대" autocomplete="nickname">
-    <div class="row2"><div><label>휴대폰 번호</label><input name="phone" inputmode="numeric" placeholder="010-0000-0000" autocomplete="tel" required></div>
+    <div class="row2"><div><label>휴대폰 번호</label><input name="phone" type="tel" inputmode="numeric" placeholder="010-0000-0000" autocomplete="tel" maxlength="13" required></div>
       <div><label>PIN 4자리</label><input name="pin" type="password" inputmode="numeric" maxlength="4" placeholder="••••" autocomplete="current-password" required></div></div>
     <p class="err" id="land-err"></p>
     <button class="btn btn-primary btn-block btn-quiet">집으로 시작하기 →</button>
@@ -196,7 +196,7 @@
 <script src="/shared/map.js?v=1218u"></script>
 <script src="/vendor/qrcode/qrcode.js"></script>
 <script src="push.js?v=1216e"></script>
-<script src="worker.js?v=1218v"></script>
+<script src="worker.js?v=1218x"></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module" src="scene3d.js?v=1218i"></script>
 </body>

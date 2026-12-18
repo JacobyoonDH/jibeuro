@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
 <script src="/shared/device.js?v=1218s"></script>
 <link rel="stylesheet" href="/shared/base.css?v=1207d">
-<link rel="stylesheet" href="console.css?v=1218c">
+<link rel="stylesheet" href="console.css?v=1218d">
 </head>
 <body>
 <div class="layout">
@@ -51,6 +51,7 @@
     <!-- 편성 대시보드 (화면 3·4) -->
     <section class="tab" id="tab-dispatch">
       <div class="pub-banner hidden" id="pub-banner"></div>
+      <p class="sim-note" id="sim-note"></p>
       <div class="cols">
         <div class="col-left card">
           <h3>퇴근 시간대별 신청</h3>
@@ -88,6 +89,16 @@
       <div class="card detail">
         <div class="detail-h"><h3 id="detail-title">선택한 운행안 상세</h3><span class="muted small">회차별 승차 정류장 · 환승 · 미편성 사유</span></div>
         <div class="detail-grid"><div id="trips"></div><div id="unassigned"></div></div>
+      </div>
+      <div class="cols2 eco">
+        <div class="card">
+          <div class="detail-h"><h3>운행 조건 비교</h3><span class="muted small" id="sens-sub">회차당 최소 탑승 인원과 하루 예산을 바꿨을 때 (오늘 신청 그대로)</span></div>
+          <div id="sens"></div>
+        </div>
+        <div class="card">
+          <div class="detail-h"><h3>자치구 지원을 줄여 가는 단계</h3><span class="muted small">신청이 늘고 회차마다 더 채워 보내면 공공 지원 없이 운영돼요</span></div>
+          <div id="stages"></div>
+        </div>
       </div>
     </section>
 
@@ -143,6 +154,6 @@
 <script src="/config.js"></script>
 <script src="/shared/api.js?v=1217a"></script>
 <script src="/shared/map.js?v=1218u"></script>
-<script src="console.js?v=1218c"></script>
+<script src="console.js?v=1218d"></script>
 </body>
 </html>
