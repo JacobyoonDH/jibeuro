@@ -293,3 +293,12 @@ html.mobile .cols2 { grid-template-columns: 1fr; }
 .sp-taxi { margin-top: 6px; font-size: 13px; color: #3B3A46; }
 html.mobile .kpis { grid-template-columns: 1fr; }
 #tn-trips th, #tn-trips td:first-child, #tn-trips td:nth-child(2) { white-space: nowrap; }
+
+/* 체험용 콘솔·운영자 안내 줄 */
+.mode-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 14px 0 0; padding: 11px 18px; border-radius: 16px; background: #EEF4FF; border: 1px solid #D4E2FF; font-size: 14px; line-height: 1.5; color: #333D4B; }
+.mode-bar.hidden { display: none; }
+.mode-bar span { flex: 1 1 320px; }
+.mode-bar b { color: #2563EB; margin-right: 10px; }
+.mode-bar.op { background: #E9F8F1; border-color: #BFE9D6; }
+.mode-bar.op b { color: #0B8A5F; }
+.mode-bar .link { white-space: nowrap; }

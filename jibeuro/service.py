@@ -27,8 +27,10 @@ WEEK = "월화수목금토일"
 # ---------------------------------------------------------------------------
 _empty = store.empty
 def _load():
-    """저장된 상태. 운행일이 바뀌면(06:00) 전날 게시한 운행안은 끝난 것으로 봄."""
-    st = store.load()
+    """저장된 상태. 운행일이 바뀌면(06:00) 전날 게시한 운행안은 끝난 것으로 봄.
+    따로 쓰는 콘솔(sandbox) 요청이면 그 사람의 사본을 돌려줌."""
+    sid = _sandbox_var.get()
+    st = _sandbox_load(sid) if sid else store.load()
     pub = st.get("published")
     if pub and pub.get("service_date") and pub["service_date"] != service_date():
         st["published"] = None
@@ -44,7 +46,90 @@ def _ref() -> dict:
     return {**base, "service": {**base["service"], **settings}}
 
 
+# ---------------------------------------------------------------------------
+# 따로 쓰는 콘솔(sandbox): 비밀번호 없이 연 콘솔은 접속한 브라우저마다 따로 움직임.
+# - 신청 내역·취소 기록·사용자·운영 시각·설정은 언제나 실제 기록을 그대로 읽음(실제 신청·취소가 바로 보임).
+# - 운행 확정·확정 취소·탑승/하차 확인·알림 기록처럼 콘솔에서 누른 결과만 그 사람 몫으로 메모리에 따로 둠.
+#   아직 아무것도 누르지 않은 콘솔은 실제 기록을 그대로 비춤.
+# - 따로 쓰는 콘솔에서는 저장 파일을 바꾸지 않고 알림도 보내지 않음. 오래 안 쓰면 지움.
+# ---------------------------------------------------------------------------
+_sandbox_var = __import__("contextvars").ContextVar("jibeuro_sandbox", default=None)
+_sandboxes = {}                 # sid -> {"own": 콘솔에서 누른 결과(없으면 None), "noshow": 이 콘솔에서 노쇼로 본 신청, "at": 마지막 사용}
+_sandbox_lock = threading.Lock()
+SANDBOX_MAX = 60
+SANDBOX_IDLE_SEC = 3 * 3600
+_SANDBOX_SKIP = ("sessions", "push")                                  # 내주지 않는 것(로그인 토큰·알림 구독)
+_SANDBOX_OWN = ("published", "boardings", "notifications", "live", "misses")   # 콘솔마다 따로 두는 것
+
+
+class sandbox_scope:
+    """with sandbox_scope(sid): 안에서 부르는 기능은 그 사람의 콘솔 기록만 읽고 씀. sid 가 없으면 실제 기록."""
+    def __init__(self, sid):
+        self.sid = sid or None
+
+    def __enter__(self):
+        self.tok = _sandbox_var.set(self.sid)
+        return self.sid
+
+    def __exit__(self, *a):
+        _sandbox_var.reset(self.tok)
+
+
+def in_sandbox() -> bool:
+    return bool(_sandbox_var.get())
+
+
+def _sandbox_box(sid, now):
+    box = _sandboxes.get(sid)
+    if box is None:
+        for k in [k for k, b in _sandboxes.items() if now - b["at"] > SANDBOX_IDLE_SEC]:
+            del _sandboxes[k]
+        while len(_sandboxes) >= SANDBOX_MAX:   # 가장 오래 안 쓴 것부터 비움
+            del _sandboxes[min(_sandboxes, key=lambda k: _sandboxes[k]["at"])]
+        box = _sandboxes[sid] = {"own": None, "noshow": set(), "at": now}
+    box["at"] = now
+    return box
+
+
+def _sandbox_load(sid):
+    st = store.load()                       # 실제 기록(방금 읽은 것이라 이 요청만 씀)
+    for k in _SANDBOX_SKIP:
+        st[k] = {}
+    with _sandbox_lock:
+        box = _sandbox_box(sid, time.monotonic())
+        if box["own"] is not None:
+            st.update(copy.deepcopy(box["own"]))
+            for a in st["applications"]:
+                if a["id"] in box["noshow"]:
+                    a["noshow"] = True
+    return st
+
+
+def _sandbox_save(sid, st):
+    real = store.load()
+    with _sandbox_lock:
+        box = _sandbox_box(sid, time.monotonic())
+        if box["own"] is None and all(st.get(k) == real.get(k) for k in _SANDBOX_OWN):
+            return                           # 콘솔에서 누른 것이 없으면 계속 실제 기록을 비춤
+        box["own"] = copy.deepcopy({k: st.get(k) for k in _SANDBOX_OWN})
+        box["noshow"] = {a["id"] for a in st["applications"] if a.get("noshow")} - {a["id"] for a in real["applications"] if a.get("noshow")}
+
+
+def sandbox_reset():
+    """내 콘솔만 처음으로: 여기서 누른 결과를 버리고 다시 실제 기록을 비춤."""
+    with _sandbox_lock:
+        _sandboxes.pop(_sandbox_var.get(), None)
+    return {"ok": True, "sandbox": True}
+
+
+def console_mode():
+    """콘솔이 지금 실제 기록을 다루는지(운영자), 따로 쓰는 콘솔인지."""
+    return {"sandbox": in_sandbox(), "password": bool(admin_password())}
+
+
 def reset():
+    if in_sandbox():
+        return sandbox_reset()
     with _lock:
         old = _load()
         st = _empty()
@@ -128,6 +213,9 @@ _meta_cache = [0.0, None]
 
 def _save(st):
     """상태 저장. 저장할 때마다 첫 화면 설정 캐시를 비움(운영 시각·설정이 바뀌면 바로 반영)."""
+    sid = _sandbox_var.get()
+    if sid:
+        return _sandbox_save(sid, st)
     _meta_cache[1] = None
     return store.save(st)
 
@@ -262,71 +350,32 @@ def admin_allowed(path: str, token: str) -> bool:
     return open_demo() and path.rstrip("/") not in ADMIN_LOCKED
 
 
-# 콘솔 자리: 비밀번호 없이 연 콘솔은 한 번에 한 명만 씀(여러 사람이 동시에 게시·취소하면 결과가 뒤섞이므로).
-# 화면을 만지지 않은 지 SEAT_IDLE_SEC 이 지나면 자리가 비고, 기다리는 사람이 있으면 SEAT_MAX_SEC 뒤 넘겨줌.
-SEAT_IDLE_SEC = 180
-SEAT_MAX_SEC = 600
-SEAT_WAIT_SEC = 90
-SEAT_GRACE_SEC = 8
-_seat = {"sid": None, "since": 0.0, "active": 0.0, "waiting": 0.0}
-_seat_lock = threading.Lock()
-
-
-def _seat_now() -> float:
-    return time.monotonic()
-
-
-def seat_take(sid: str, active: bool = True):
-    """자리를 잡거나 이어 씀. 다른 사람이 쓰는 중이면 기다릴 초(1 이상)를, 내 자리면 0을 돌려줌."""
-    sid = str(sid or "")[:64]
-    now = _seat_now()
-    with _seat_lock:
-        s = _seat
-        if s["sid"] and s["sid"] != sid:
-            idle_left = SEAT_IDLE_SEC - (now - s["active"])
-            max_left = SEAT_MAX_SEC - (now - s["since"])
-            if idle_left > 0 and (max_left > 0 or not sid):
-                if sid:
-                    s["waiting"] = now
-                return max(1, int(max(max_left, 1) if now - s["active"] < 30 else idle_left))
-            s["sid"] = None
-        if not sid:
-            return 0
-        if s["sid"] != sid:
-            s.update(sid=sid, since=now, active=now, waiting=0.0)
-        elif active:
-            s["active"] = now
-            if now - s["waiting"] > SEAT_WAIT_SEC:      # 기다리는 사람이 없으면 사용 시간을 다시 셈
-                s["since"] = now
-        return 0
+# 비밀번호 없이 연 콘솔은 접속자마다 따로 쓰는 콘솔(sandbox)로 들어감. 그 안에서는 운행 확정·취소와 '처음으로 되돌리기'까지 쓸 수 있고,
+# 실제 기록의 설정·운영 시각·백업·되돌리기·외부 호출 확인은 계속 비밀번호가 필요함. 기사 화면은 실제 기록을 봄.
+SANDBOX_OPEN = ("/api/admin/reset",)
 
 
 def seat_release(body: dict = None, now_free: bool = False):
-    """자리 비움. 창을 닫거나 새로 고칠 때는 SEAT_GRACE_SEC 뒤에 비워 새로 고침 한 번으로 자리를 잃지 않게 함."""
-    sid = str((body if isinstance(body, dict) else {}).get("sid") or "")[:64]
-    with _seat_lock:
-        if sid and _seat["sid"] == sid:
-            if now_free:
-                _seat["sid"] = None
-            else:
-                _seat["active"] = min(_seat["active"], _seat_now() - SEAT_IDLE_SEC + SEAT_GRACE_SEC)
+    """예전 '한 번에 한 명' 방식에서 쓰던 주소. 열려 있는 옛 화면이 불러도 오류가 나지 않게 남겨 둠."""
     return {"ok": True}
 
 
 def admin_gate(path: str, token: str, sid: str = "", active: bool = True):
-    """/api/admin/* 문지기. 통과면 None, 아니면 (응답, 상태코드)."""
+    """/api/admin/* 문지기. 막으면 (응답, 상태코드), 통과면 따로 쓰는 콘솔 번호(문자열) 또는 None(실제 기록)."""
     path = path.rstrip("/")
-    if admin_password() and admin_ok(token):
-        seat_release({"sid": sid}, now_free=True)     # 운영자(비밀번호)는 자리와 상관없이 들어감. 잡고 있던 자리는 비움
-        return None
-    if not admin_allowed(path, token):
+    if not admin_password() or admin_ok(token):
+        return None                                   # 운영자(비밀번호) 또는 잠그지 않은 로컬: 실제 기록
+    if not open_demo() or (path in ADMIN_LOCKED and path not in SANDBOX_OPEN):
         return {"error": "admin_required", "detail": "운영자 비밀번호가 필요해요"}, 401
-    if not admin_password() or path == "/api/admin/seat/release" or path.startswith("/api/admin/driver"):
+    key = "c:" + (re.sub(r"[^\w.~-]", "", str(sid or ""))[:64] or "anon")
+    if path.startswith("/api/admin/driver"):          # 기사 화면: 내 콘솔에서 확정한 운행이 있으면 그것을, 아니면 실제 기록을 봄
+        with _sandbox_lock:
+            box = _sandboxes.get(key)
+            mine = bool(box and box["own"] and (box["own"].get("published") or {}).get("sandbox"))
+        return key if mine else None
+    if path == "/api/admin/seat/release":
         return None
-    wait = seat_take(sid, active)
-    if wait:
-        return {"error": "console_busy", "detail": "지금 다른 분이 운영 콘솔을 보고 있어요", "retry_in": wait}, 423
-    return None
+    return key
 
 
 def login_guest():
@@ -1396,9 +1445,10 @@ def copilot(level: str = "normal", basis: str = "mixed"):
     if level not in _ref()["demand_levels"]:
         level = "normal"
     basis = basis if basis in BASES else "mixed"
-    if (level, basis) not in _LAST_DASH:
+    key = (level, basis, _sandbox_var.get())
+    if key not in _LAST_DASH:
         dashboard(level, basis)
-    summary, plans = _LAST_DASH[(level, basis)]
+    summary, plans = _LAST_DASH[key]
     brief = to_dict(registry.get("copilot").brief(summary, plans, _ref()))
     brief["updated_at"] = now_kst().strftime("%H:%M")
     return brief
@@ -1428,6 +1478,8 @@ def _budget_variants(level: str = "normal"):
 
 
 _opt_cache = {}
+_opt_locks = {}
+_opt_guard = threading.Lock()
 
 
 def _optimize(data):
@@ -1440,10 +1492,17 @@ def _optimize(data):
                                    registry.describe().get("optimizer")], ensure_ascii=False, sort_keys=True, default=str).encode()).hexdigest()
     hit = _opt_cache.get(key)
     if hit is None:
-        hit = to_dict(list(registry.get("optimizer").optimize(data)))
-        if len(_opt_cache) >= 40:
-            _opt_cache.pop(next(iter(_opt_cache)))
-        _opt_cache[key] = hit
+        with _opt_guard:
+            lock = _opt_locks.setdefault(key, threading.Lock())
+        with lock:   # 여러 콘솔이 같은 편성을 한꺼번에 물으면 한 번만 계산하고 나머지는 그 결과를 기다림
+            hit = _opt_cache.get(key)
+            if hit is None:
+                hit = to_dict(list(registry.get("optimizer").optimize(data)))
+                if len(_opt_cache) >= 40:
+                    _opt_cache.pop(next(iter(_opt_cache)))
+                _opt_cache[key] = hit
+        with _opt_guard:
+            _opt_locks.pop(key, None)
     return copy.deepcopy(hit)
 
 
@@ -1465,9 +1524,37 @@ def _plans_with_budget(ref, apps, level, budget):
     return plans
 
 
+DASH_TTL_SEC = 15
+_dash_cache = {}     # (수준, 기준, 신청·설정 내용) -> (만든 때, 결과)
+_dash_locks = {}
+
+
 def dashboard(level: str = "normal", basis: str = "mixed"):
-    with _basis(basis):
-        return _dashboard(level)
+    """편성 화면 한 벌. 여러 콘솔이 같은 신청·같은 조건으로 한꺼번에 열면 한 번만 만들고 몇 초 동안 같이 씀
+    (무료 서버는 CPU가 작아 사람 수만큼 되풀이하면 전부 밀림). 확정 여부만 콘솔마다 따로 채움."""
+    st = _load()
+    today = service_date()
+    key = hashlib.sha1(json.dumps([level, basis, today, [a for a in st["applications"] if a.get("service_date") in (None, today)],
+                                   st.get("misses"), st.get("settings")], ensure_ascii=False, sort_keys=True, default=str).encode()).hexdigest()
+    hit = _dash_cache.get(key)
+    if not hit or time.monotonic() - hit[0] > DASH_TTL_SEC:
+        with _opt_guard:
+            lock = _dash_locks.setdefault(key, threading.Lock())
+        with lock:
+            hit = _dash_cache.get(key)
+            if not hit or time.monotonic() - hit[0] > DASH_TTL_SEC:
+                with _basis(basis):
+                    hit = (time.monotonic(), _dashboard(level))
+                if len(_dash_cache) >= 30:
+                    _dash_cache.clear()
+                _dash_cache[key] = hit
+        with _opt_guard:
+            _dash_locks.pop(key, None)
+    out = dict(hit[1])
+    _LAST_DASH[(level if level in _ref()["demand_levels"] else "normal", out["summary"]["basis"], _sandbox_var.get())] = (out["summary"], out["plans"])
+    pub = st.get("published")
+    out["published"] = {k: v for k, v in pub.items() if k != "plan"} | {"plan_id": pub["plan"]["plan_id"]} if pub else None
+    return out
 
 
 def _dashboard(level: str = "normal"):
@@ -1510,7 +1597,9 @@ def _dashboard(level: str = "normal"):
     except TypeError:
         brief = to_dict(cp.brief(summary, plans, ref))
     brief["updated_at"] = now_kst().strftime("%H:%M")
-    _LAST_DASH[(level, summary["basis"])] = (summary, plans)
+    if len(_LAST_DASH) > 200:
+        _LAST_DASH.clear()
+    _LAST_DASH[(level, summary["basis"], _sandbox_var.get())] = (summary, plans)
     st = _load()
     pub = st.get("published")
     return {"service_date": service_date(), "service_date_label": service_date_label(service_date()),
@@ -1672,16 +1761,18 @@ def publish(body: dict):
                            "bus_ids": d.get("bus_application_ids", []),
                            "split": cost_split(plan, d["applications"]),
                            "qr_key": secrets.token_hex(12)}   # QR 승차권 서명 열쇠(운행 확정마다 새로 만듦)
+        if in_sandbox():
+            st["published"]["sandbox"] = True
         _record_misses(st, plan, d["service_date"])
         worker_ids = {a["id"] for a in st["applications"]}
         assigned = {r for t in plan["trips"] for r in t["riders"]}
         st["notifications"].append({"at": ts, "plan_id": plan_id, "assigned": len(assigned),
                                     "unassigned": len(plan["unassigned"]),
                                     "worker_notified": len(worker_ids & set(st["published"]["application_ids"]))})
-        pushed = push.send_many(st, _publish_messages(st), _push_gone)
+        pushed = 0 if in_sandbox() else push.send_many(st, _publish_messages(st), _push_gone)   # 따로 쓰는 콘솔에서는 알림을 보내지 않음
         st["notifications"][-1]["pushed"] = pushed
         _save(st)
-    return {"ok": True, "published_at": ts, "plan": plan, "pushed": pushed}
+    return {"ok": True, "published_at": ts, "plan": plan, "pushed": pushed, "sandbox": in_sandbox()}
 
 
 def unpublish():
@@ -1720,7 +1811,7 @@ def published():
     return {"published": st.get("published"), "notifications": st.get("notifications", []),
             "boardings": st.get("boardings", {}), "cancellations": st.get("cancellations", []),
             "noshow_ids": [a["id"] for a in st["applications"] if a.get("noshow")], "clock": clock_info(st),
-            "app_count": len(today), "app_last": today[-1]["id"] if today else None,
+            "app_count": len(today), "app_last": today[-1]["id"] if today else None, "mode": console_mode(),
             "new_since_publish": _new_since_publish(st, today)}
 
 

@@ -103,7 +103,7 @@ jobs:
           echo "console_first=$(curl -s -o /dev/null -w '%{http_code}' --max-time 90 -H 'X-Console-Session: check-a' $BASE/api/admin/published)"
           echo "console_second=$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 -H 'X-Console-Session: check-b' $BASE/api/admin/published)"
           echo "reset_without_password=$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 -X POST -H 'X-Console-Session: check-a' -H 'Content-Type: application/json' -d '{}' $BASE/api/admin/clock)"
-          curl -s -o /dev/null --max-time 30 -X POST -d '{"sid":"check-a"}' $BASE/api/admin/seat/release
+          echo "root_pick=$(curl -s --max-time 60 $BASE/ | grep -c 'href="/console/"')"
           echo "--- AI 귀가비서 (실제 서버 응답)"
           ask() { curl -s --max-time 60 -H 'Content-Type: application/json' -d "$1" $BASE/api/assistant | python3 -c "import json,sys; r=json.load(sys.stdin); p=r['parse']; c=r['context']; print('intent=',p['intent'],'| place=',p.get('place'),'| ctx.place=',(c.get('place') or {}).get('name'),'| ask=',(c.get('place_ask') or {}).get('name'),'| diag=',bool(r.get('diagnosis')),'| reply=',p['reply'][:160])"; }
           ask '{"text":"요금은 얼마예요?","context":{}}'

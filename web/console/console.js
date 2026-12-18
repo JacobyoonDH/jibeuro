@@ -401,15 +401,36 @@ $("#publish").addEventListener("click", async () => {
   const btn = $("#publish"); if (btn.dataset.busy) return; btn.dataset.busy = "1"; btn.disabled = true;   // 두 번 눌러 두 번 게시되지 않게
   try {
     const r = await API.post("/api/admin/publish", { level: C.level, plan_id: C.sel, basis: C.basis });
-    toast(`${p.title} 운행 확정 · 배정 ${r.plan.served}명, 미편성 ${r.plan.unassigned.length}명에게 알림을 보냈어요`);
+    toast(r.sandbox ? `${p.title} 운행 확정 · 배정 ${r.plan.served}명, 미편성 ${r.plan.unassigned.length}명 (체험용 콘솔이라 알림은 보내지 않아요)`
+      : `${p.title} 운행 확정 · 배정 ${r.plan.served}명, 미편성 ${r.plan.unassigned.length}명에게 알림을 보냈어요`);
     await load(true);
   } catch (e) { if (!e.quiet) toast("운행을 확정하지 못했어요. " + (e.message || "")); }
   finally { delete btn.dataset.busy; btn.disabled = false; }
 });
-$("#reset").addEventListener("click", async () => {
-  if (!confirm("앱 신청·운행 확정·탑승 기록을 모두 지울까요?")) return;
-  try { await API.post("/api/admin/reset"); toast("오늘 기록을 초기화했어요"); load(); } catch (e) { if (!e.quiet) toast(e.message || "초기화하지 못했어요"); }
-});
+async function doReset() {
+  const sb = isSandbox();
+  if (!confirm(sb ? "이 콘솔을 처음 상태로 되돌릴까요? 여기서 한 운행 확정·탑승 기록만 지워지고, 실제 신청과 다른 사람의 화면은 그대로예요." : "앱 신청·운행 확정·탑승 기록을 모두 지울까요?")) return;
+  try { await API.post("/api/admin/reset"); toast(sb ? "이 콘솔을 처음 상태로 되돌렸어요" : "오늘 기록을 초기화했어요"); load(true); } catch (e) { if (!e.quiet) toast(e.message || "초기화하지 못했어요"); }
+}
+$("#reset").addEventListener("click", doReset);
+/* 체험용 콘솔 안내: 비밀번호 없이 열면 접속자마다 따로 움직임. 신청 내역은 실제 그대로, 여기서 누른 결과는 나만 봄 */
+function isSandbox() { return !!(C.pub && C.pub.mode && C.pub.mode.sandbox); }
+function renderMode() {
+  const m = C.pub && C.pub.mode, el = $("#mode-bar"); if (!m || !el) return;
+  const key = m.sandbox ? "sb" : (m.password && adminToken() ? "op" : "");
+  if (el.dataset.k === key) return; el.dataset.k = key;
+  el.classList.toggle("hidden", !key); el.classList.toggle("op", key === "op");
+  if (key === "sb") el.innerHTML = `<span><b>체험용 콘솔</b>신청 내역은 실제 신청 그대로예요. 여기서 운행을 확정하거나 되돌려도 실제 신청자와 다른 사람의 화면에는 영향이 없어요.</span><button class="btn btn-line btn-sm" id="mode-reset">처음으로 되돌리기</button><button class="link" id="mode-login">운영자 로그인</button>`;
+  else if (key === "op") el.innerHTML = `<span><b>운영자</b>실제 신청 기록을 다루고 있어요. 운행을 확정하면 신청자에게 알림이 나가요.</span><button class="link" id="mode-logout">체험용 콘솔로</button>`;
+  const on = (id, fn) => { const b = $(id); if (b) b.onclick = fn; };
+  on("#mode-reset", doReset);
+  on("#mode-login", async () => { if (await adminLogin()) location.reload(); else toast("운영자로 들어가지 못했어요"); });
+  on("#mode-logout", () => { adminLogout(); location.reload(); });
+  $("#reset-h").textContent = m.sandbox ? "처음으로 되돌리기" : "오늘 기록 초기화";
+  $("#reset").textContent = m.sandbox ? "처음으로 되돌리기" : "오늘 기록 초기화";
+  $("#reset-p").textContent = m.sandbox ? "이 콘솔에서 한 운행 확정·탑승 기록만 지워요. 실제 신청과 다른 사람의 화면은 바뀌지 않아요."
+    : "앱 신청·운행 확정·탑승 기록을 모두 지워요. 사용자 계정은 남아요. 되돌릴 수 없으니 먼저 왼쪽 '백업 파일 내려받기'를 해 두세요.";
+}
 
 $("#tn-trips").addEventListener("click", (e) => { if (e.target.closest("a")) return; const tr = e.target.closest("[data-tn]"); if (!tr) return; const i = +tr.dataset.tn; C.tnOpen = C.tnOpen === i ? -1 : i; loadTonight(); });
 /* 오늘 밤 운행: 게시된 회차별 탑승 확인·셔틀 위치, 미편성 택시 합승 묶음 */
@@ -481,7 +502,7 @@ function taxiLine(sp) {
   return `<div class="sp-taxi">회당 평균 <b>${sp.per_run}명</b> 탑승 · 같은 ${sp.riders}명이 각자 심야 택시를 타면 <b>${sp.taxi_total.toLocaleString()}원</b>이라 셔틀 운행비가 ${d > 0 ? `<b>${d}% 비싸요</b>` : `<b>${-d}% 싸요</b>`} · 자치구 몫 1인 ${sp.district_per_rider.toLocaleString()}원</div>`;
 }
 /* 운행안을 확정(게시)한 뒤에 들어온 새 신청: 다시 확정해야 이 신청이 반영된다는 걸 어느 탭에서든 보이게 */
-function renderNewApps() {
+function renderNewApps() { renderMode();
   const el = $("#new-apps"), all = (C.pub && C.pub.new_since_publish) || [];
   if (!el) return;
   const xs = all.filter((x) => x.shuttle !== false), bus = all.length - xs.length;   // 버스·걷기로 충분한 신청은 다시 확정할 필요가 없음

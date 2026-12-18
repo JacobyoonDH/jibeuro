@@ -42,7 +42,7 @@ def timing():
         except Exception as e:  # noqa
             return round(time.time() - t, 2), type(e).__name__
     print("== 응답 시간(초, 바이트)")
-    for path in ("/api/meta", "/", "/worker/worker.js?v=1218u", "/worker/worker.css?v=1218t", "/vendor/leaflet/leaflet.js", "/worker/media/night-river.jpg", "/api/meta", "/api/meta"):
+    for path in ("/api/meta", "/", "/worker/worker.js", "/worker/worker.css", "/vendor/leaflet/leaflet.js", "/worker/media/night-river.jpg", "/api/meta", "/api/meta"):
         print("TIME", path, *one(path))
     # 콘솔 편성 계산이 도는 동안 근로자 앱 첫 요청이 얼마나 밀리는지
     th = threading.Thread(target=lambda: print("TIME dashboard", *one("/api/admin/dashboard?level=normal", True)))
@@ -71,7 +71,7 @@ def load_test(n=40):
 
     def visitor(i):
         t = time.time()
-        req("첫 화면", "/worker/"); req("설정", "/api/meta"); req("화면 스크립트", "/worker/worker.js?v=1218u")
+        req("첫 화면", "/worker/"); req("설정", "/api/meta"); req("화면 스크립트", "/worker/worker.js")
         with lock:
             rows.append(("첫 화면이 뜨기까지(세 요청 합)", round(time.time() - t, 2), 200))
         if i % 4 == 0:
@@ -187,14 +187,14 @@ if s == 200:
     s2, x = call("/api/admin/clock", {"clock": "01:00"}, admin=True)
     check("운영 시각 변경은 비밀번호 필요", s2 == 401, s2)
     s2, x = call("/api/admin/reset", {}, admin=True)
-    check("초기화는 비밀번호 필요", s2 == 401, s2)
+    check("초기화는 내 콘솔만 되돌림", s2 == 200 and x.get("sandbox") is True, (s2, x))
     s2, x = call("/api/admin/backup", admin=True)
     check("백업은 비밀번호 필요", s2 == 401, s2)
 
 print("== 12-17 추가 기능")
 s, t = page("/worker/")
-check("근로자 앱 자산 1218u", "worker.js?v=1218u" in t, s)
-s, js = page("/worker/worker.js?v=1218u")
+check("근로자 앱 자산", "worker.js?v=" in t, s)
+s, js = page("/worker/worker.js")
 check("계산 중 안내·뒤로 가기 코드 배포됨", "calcWait" in js and "popstate" in js, s)
 check("QR 승차권·확정 알림 배너 코드 배포됨", "qrSvg" in js and "rideBanner" in js, s)
 s, t = page("/driver/")
@@ -245,7 +245,33 @@ for name, aid, tok in made:
         check("확정 전 취소는 무료 " + name, q.get("pct") == 0 and q.get("tier_idx") == "pre", (q.get("status"), q.get("pct"), q.get("tier_idx")))
     s2, c = call("/api/applications/" + aid + "/cancel", {}, token=tok)
     check("cancel " + name, s2 == 200, (s2, q.get("fee"), c.get("detail") or c.get("status")))
-call("/api/admin/seat/release", {"sid": SID})
+
+print("== 첫 화면에서 고르기 · 접속자마다 따로 쓰는 콘솔")
+s, t = page("/")
+check("첫 화면에 귀가 신청 앱·운영 콘솔 고르기", s == 200 and 'href="/worker/"' in t and 'href="/console/"' in t, s)
+if m.get("open_demo"):
+    def other(path, body=None, sid="qa-other-" + SID[-6:]):
+        req = urllib.request.Request(BASE + path, data=json.dumps(body).encode() if body is not None else None,
+                                     headers={"X-Console-Session": sid, "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=120) as r:
+                return r.status, json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            return e.code, {}
+    s, p0 = call("/api/admin/published", admin=True)
+    check("콘솔은 접속자마다 따로", s == 200 and (p0.get("mode") or {}).get("sandbox") is True, (s, p0.get("mode")))
+    s, o0 = other("/api/admin/published")
+    check("두 번째 접속자도 기다림 없이 입장", s == 200, s)
+    if dash and dash.get("plans") and not p0.get("published"):
+        s, r = call("/api/admin/publish", {"level": "normal", "plan_id": dash["plans"][0]["plan_id"]}, admin=True)
+        check("내 콘솔에서 운행 확정(알림 없음)", s == 200 and r.get("sandbox") is True and not r.get("pushed"), (s, r.get("sandbox"), r.get("pushed")))
+        s, p1 = call("/api/admin/published", admin=True)
+        s2, o1 = other("/api/admin/published")
+        check("내 확정은 내 콘솔에만", bool(p1.get("published")) and (o1.get("published") or {}).get("published_at") == (o0.get("published") or {}).get("published_at"),
+              (bool(p1.get("published")), bool(o1.get("published"))))
+        s, x = call("/api/admin/reset", {}, admin=True)
+        s, p2 = call("/api/admin/published", admin=True)
+        check("처음으로 되돌리기", x.get("sandbox") is True and not p2.get("published"), (x, bool(p2.get("published"))))
 
 print("== AI 귀가비서 여러 턴")
 
