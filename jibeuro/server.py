@@ -54,6 +54,8 @@ POST = {  # (본문, 사용자 토큰) → 응답
     "/api/me/recurring": lambda b, t: service.set_recurring(b, t),
     "/api/admin/driver/board": lambda b, t: service.driver_board(b),
     "/api/admin/driver/position": lambda b, t: service.driver_position(b),
+    "/api/admin/driver/run": lambda b, t: service.driver_run(b),
+    "/api/admin/driver/alight": lambda b, t: service.driver_alight(b),
     "/api/push/subscribe": lambda b, t: service.push_subscribe(b, t),
     "/api/push/unsubscribe": lambda b, t: service.push_unsubscribe(b, t),
 }
