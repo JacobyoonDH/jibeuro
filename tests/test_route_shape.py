@@ -46,3 +46,22 @@ class RouteShapeTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SmoothTest(unittest.TestCase):
+    """노선 모양의 작은 되돌이(모퉁이에서 몇 m 나갔다 돌아오는 점)만 걷어 내는지."""
+
+    def test_small_hook_is_removed(self):
+        from jibeuro import nightbus
+        line = [[37.56681, 126.98259], [37.56608, 126.98256], [37.56602, 126.98256], [37.56608, 126.98265],
+                [37.56608, 126.98256], [37.56607, 126.98195]]
+        out = nightbus._smooth(line)
+        self.assertNotIn([37.56602, 126.98256], out)
+        self.assertNotIn([37.56608, 126.98265], out)
+        self.assertEqual(out[0], line[0])
+        self.assertEqual(out[-1], line[-1])
+
+    def test_real_turnaround_is_kept(self):
+        from jibeuro import nightbus
+        loop = [[37.5000, 127.0000], [37.5010, 127.0000], [37.5010, 127.0010], [37.5000, 127.0010], [37.5000, 127.00002]]
+        self.assertEqual(nightbus._smooth(loop), loop)
