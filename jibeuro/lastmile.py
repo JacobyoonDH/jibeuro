@@ -120,11 +120,48 @@ def straighten_ends(path):
     return _straighten_head(head[::-1])[::-1] if head else head
 
 
+LEAD_START_M = 40     # 경로 첫 점이 승차 지점에서 이 안이면 그 지점의 출발 동선을 씀
+LEAD_JOIN_M = 45      # 출발 동선 끝점에서 이 안으로 지나는 점에 이어 붙임
+LEAD_WINDOW_M = 1500  # 길찾기 선의 앞부분 이 길이 안에서만 찾음
+
+
+def _lead_ins():
+    try:
+        from .reference import load_reference
+        return [p["depart_path"] for p in load_reference().get("pickup_points", []) if len(p.get("depart_path") or []) >= 2]
+    except Exception:
+        return []
+
+
+def apply_lead_in(path, leads=None):
+    """승차 지점 출발 동선 맞춤. 길찾기가 출발점을 큰길 옆 골목에 붙이면 골목을 지그재그로 빠져나가는 선이 그려지는데,
+    셔틀은 큰길로 나가므로 reference.json pickup_points[].depart_path(큰길 따라 첫 교차로까지)가 있으면
+    길찾기 선이 그 끝점을 지나는 곳까지를 그 동선으로 바꿈. 지도에 그리는 선만 바꾸고 시간·거리는 그대로."""
+    if not path or len(path) < 3:
+        return path
+    for lp in (_lead_ins() if leads is None else leads):
+        if dist_m(path[0], lp[0]) > LEAD_START_M:
+            continue
+        lead_len = sum(dist_m(a, b) for a, b in zip(lp, lp[1:]))
+        run, best, best_d = 0.0, None, LEAD_JOIN_M
+        for k in range(1, len(path)):
+            run += dist_m(path[k - 1], path[k])
+            if run > LEAD_WINDOW_M:
+                break
+            d = dist_m(path[k], lp[-1])
+            if d <= best_d and run >= lead_len * 0.8:
+                best, best_d = k, d
+        if best is not None:
+            return [list(c) for c in lp] + path[best + 1:]
+        return path
+    return path
+
+
 def drive(pts):
     """차 (분, 경로, m, 근사여부). pts 의 가운데 점은 경유지."""
     r = routing.route("car", pts)
     if r and r["path"]:
-        return max(1, math.ceil(r["sec"] / 60)), straighten_ends(r["path"]), r["m"], False
+        return max(1, math.ceil(r["sec"] / 60)), apply_lead_in(straighten_ends(r["path"])), r["m"], False
     d = sum(dist_m(a, b) for a, b in zip(pts, pts[1:]))
     return max(1, math.ceil(d * 1.4 / TAXI_M_PER_MIN)), list(pts), round(d * 1.4), True
 
