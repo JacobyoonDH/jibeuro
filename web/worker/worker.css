@@ -591,8 +591,11 @@ html.pc .land-hero .what li { word-break: keep-all;
   background: rgba(12, 18, 40, .62); border: 1px solid rgba(255, 255, 255, .18); backdrop-filter: blur(18px) saturate(1.2); -webkit-backdrop-filter: blur(18px) saturate(1.2);
   text-shadow: 0 1px 2px rgba(0, 0, 0, .35);   /* 뒤 배경 불빛이 밝아도 글자가 또렷하게 */
 }
-html.pc .land-hero .what li i { width: 40px; height: 40px; border-radius: 12px; font-size: 20px; background: rgba(255, 255, 255, .92); }
-html.pc .land-hero .what li b { color: #fff; font-size: 16px; line-height: 1.4; margin-bottom: 6px; word-break: keep-all; }   /* 소제목은 한 줄, 긴 것은 정해 둔 곳에서만 두 줄 */
+html.pc .land-hero .what li i { width: 38px; height: 38px; border-radius: 12px; font-size: 20px; background: rgba(255, 255, 255, .92); }
+html.pc .land-hero .what li b { color: #fff; font-size: 15.5px; letter-spacing: -.3px; line-height: 1.4; margin: 0; word-break: keep-all; align-self: center; }
+html.pc .land-hero .what li { display: grid; grid-template-columns: 38px minmax(0, 1fr); grid-template-rows: minmax(44px, auto) auto; align-content: start; column-gap: 10px; padding: 18px 16px; row-gap: 12px; }   /* 아이콘 옆에 소제목, 설명은 그 아래 */
+html.pc .land-hero .what li > span { display: contents; }
+html.pc .land-hero .what li .d { grid-column: 1 / -1; }   /* 소제목은 한 줄, 긴 것은 정해 둔 곳에서만 두 줄 */
 html.pc .land-login { display: block; background: #FFFDF9; border-radius: 26px; padding: 32px 30px 26px; box-shadow: 0 30px 80px rgba(0, 0, 0, .4); }
 html.pc .land-login::before { content: "시작하기"; display: block; font-size: 22px; font-weight: 800; letter-spacing: -.5px; color: var(--ink); margin-bottom: 18px; }
 @media (max-height: 760px) { html.pc .land-card { top: 96px; transform: translateX(-50%); } html.pc .land-hero h1 { font-size: 48px; margin-bottom: 24px; } }
