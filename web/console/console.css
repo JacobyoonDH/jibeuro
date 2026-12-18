@@ -268,3 +268,6 @@ html.mobile .cols2 { grid-template-columns: 1fr; }
 .dm-line { width: 100%; height: auto; display: block; } .dm-line .t { font-size: 10px; fill: var(--gray); }
 .dm .lg { display: inline-block; width: 14px; height: 3px; border-radius: 2px; background: #B0B8C1; vertical-align: middle; margin: 0 4px 0 8px; } .dm .lg.g { background: var(--green); margin-left: 0; }
 @media (max-width: 1000px) { .dm-flow { grid-template-columns: 1fr 1fr; } .dm-grid.two { grid-template-columns: 1fr; } }
+
+/* 오늘 밤 운행: 확정 전에는 회차 진행판·지도를 숨김 */
+#tab-tonight.tn-none .cols2 { display: none; }

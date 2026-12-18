@@ -997,8 +997,9 @@ function renderSafe(id, lv) {
 async function shareHome(id) {
   let r; try { r = await API.post(`/api/applications/${id}/share`); } catch (e) { toast("링크를 만들지 못했어요: " + e.message); return; }
   const url = location.origin + r.path;
-  const text = `${r.name ? r.name + "님의 " : ""}새벽 귀가 상황이에요. 셔틀 위치와 집 도착 여부를 볼 수 있어요.`;
-  if (navigator.share) { try { await navigator.share({ title: "집으로 · 귀가 공유", text, url }); return; } catch (e) { if (e.name === "AbortError") return; } }
+  const text = `${r.name ? r.name + "님의 " : ""}새벽 귀가 상황이에요. 셔틀 위치와 집 도착 여부를 볼 수 있어요.`.trim();
+  // 카카오톡 등은 text·url을 따로 주면 글 끝에 빈 줄이 붙어 한 줄 밀려 보임 → 글 바로 다음 줄에 링크를 붙여 한 덩어리로 보냄
+  if (navigator.share) { try { await navigator.share({ text: `${text}\n${url}` }); return; } catch (e) { if (e.name === "AbortError") return; } }
   try { await navigator.clipboard.writeText(url); toast("귀가 공유 링크를 복사했어요. 가족에게 보내 주세요"); }
   catch { modal(`<div class="login-card"><p class="k">귀가 공유</p><h2>이 링크를 보내 주세요</h2><input readonly value="${esc(url)}" style="width:100%;padding:12px;border:1.5px solid #E4E1EA;border-radius:12px" onclick="this.select()"><div class="btns" style="grid-template-columns:1fr"><button class="btn btn-primary" onclick="this.closest('.modal-bg').remove()">닫기</button></div></div>`); }
 }

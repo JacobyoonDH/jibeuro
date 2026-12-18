@@ -1,4 +1,4 @@
-/* 집으로 운영자 콘솔 — 화면 3·4 + 신청 현황 + 편성 결과(미편성 사유) + 알림 기록 */
+/* 집으로 운영자 콘솔 — 편성 · 오늘 밤 운행(확정안·진행·미편성·기록) · 신청 현황 · 수요 근거 · 설정 */
 const C = { meta: null, dash: null, level: "normal", basis: "mixed", sel: null, view: "A", map: null, pub: null };
 const $ = (s) => document.querySelector(s);
 const WP = (id) => C.meta.workplaces.find((w) => w.id === id);
@@ -11,11 +11,10 @@ $("#nav").addEventListener("click", (e) => {
   document.querySelectorAll(".tab").forEach((t) => t.classList.add("hidden"));
   $("#tab-" + b.dataset.tab).classList.remove("hidden");
   if (b.dataset.tab === "dispatch") C.map.invalidate();
+  $("#page-title").textContent = b.dataset.title || "";
   if (b.dataset.tab === "apps") renderApps();
-  if (b.dataset.tab === "result") renderResult();
-  if (b.dataset.tab === "log") renderLog();
-  if (b.dataset.tab === "tonight") loadTonight();
-  if (b.dataset.tab === "analysis") { loadDemandModel(); renderPot(); loadSens(); }
+  if (b.dataset.tab === "tonight") { renderResult(); renderLog(); loadTonight(); }
+  if (b.dataset.tab === "analysis") { loadDemandModel(); renderPot(); }
   C.tab = b.dataset.tab;
 });
 
@@ -120,34 +119,6 @@ function renderDemandModel() {
 }
 
 /* 운행 조건 바꿔 보기: 백그라운드 계산을 기다렸다가 표로 */
-C.sensSV = true;
-async function loadSens() {
-  const lv = C.level, box = $("#sens"); clearTimeout(C.sensT);
-  let r; try { r = await API.get("/api/admin/sensitivity?level=" + lv); } catch (e) { box.innerHTML = `<p class="muted">계산하지 못했어요: ${e.message}</p>`; return; }
-  if (lv !== C.level) return;
-  C.sens = r;
-  if (r.status === "running") {
-    box.innerHTML = `<p class="muted small">조건 ${r.total}가지를 계산하는 중이에요 (${r.done}/${r.total}) · 1분 정도 걸려요</p><div class="prog"><i style="width:${Math.round(100 * r.done / r.total)}%"></i></div>`;
-    C.sensT = setTimeout(loadSens, 3000); return;
-  }
-  if (r.status === "error") { box.innerHTML = `<p class="muted">계산하지 못했어요 (${r.error})</p>`; return; }
-  renderSens();
-}
-function renderSens() {
-  const r = C.sens; if (!r || r.status !== "done") return;
-  const rows = r.rows.filter((x) => x.small_vehicle === C.sensSV), tot = r.total_applications || 1;
-  const cell = (b, n) => rows.find((x) => x.budget === b && x.runs === n);
-  const shade = (p) => { const a = Math.max(0, Math.min(1, (p - 0.5) / 0.3)); return `rgba(15,159,110,${0.08 + a * 0.5})`; };
-  $("#sens").innerHTML = `<table><tr><th class="r">하루 예산 · 하룻밤 회차</th>${r.runs.map((n) => `<th>${n}회</th>`).join("")}</tr>` +
-    r.budgets.map((b) => `<tr><th class="r">${(b / 10000).toLocaleString()}만 원</th>${r.runs.map((n) => {
-      const c = cell(b, n); if (!c) return "<td>-</td>";
-      const p = c.served / tot, cur = b === r.current.budget && n === r.current.runs && C.sensSV === r.current.small_vehicle;
-      return `<td class="${cur ? "cur" : ""}" style="background:${shade(p)}" title="${c.trips}회 운행"><b>${Math.round(p * 100)}%</b>${c.served}/${tot}명<br><small>${(c.cost / 10000).toFixed(1)}만 원 · 1인 ${c.cost_per_rider.toLocaleString()}원</small></td>`;
-    }).join("")}</tr>`).join("") + `</table><p class="muted small">굵은 테두리가 지금 설정이에요. 목표 편성률 70%. ${r.finished_at || ""} 계산 · 신청 ${tot}건 기준</p>`;
-}
-$("#sens-tg").addEventListener("click", (e) => { const b = e.target.closest("[data-sv]"); if (!b) return; C.sensSV = b.dataset.sv === "1";
-  document.querySelectorAll("#sens-tg button").forEach((x) => x.classList.toggle("on", x === b)); renderSens(); });
-
 function renderPot() {
   const p = C.dash.potential, box = $("#pot"); if (!box) return;
   if (!p || !p.ok) { box.innerHTML = `<p class="muted">생활이동 자료가 없어요</p>`; return; }
@@ -177,22 +148,8 @@ async function load(keepSel = false) {
   if (!keepSel || !plans.find((p) => p.plan_id === C.sel)) C.sel = (plans.find((p) => p.recommended) || plans[0]).plan_id;
   C.view = C.sel; C.focus = null;
   render();
-  if (C.tab === "analysis") { renderPot(); loadSens(); }
-  loadVariants(seq, level);
+  if (C.tab === "analysis") renderPot();
 }
-/* 예산별 운행안: 지금 예산 안 옆에 25만·35만 원일 때 결과를 붙여 비교(계산이 몇 초 걸려 따로 받음) */
-async function loadVariants(seq, level) {
-  $("#cmp-sub").textContent = "예산별 비교 계산 중…";
-  try {
-    const v = await API.get("/api/admin/variants?level=" + level);
-    if (seq !== C.loadSeq) return;
-    C.dash.plans = C.dash.plans.filter((p) => !String(p.plan_id).includes("@")).concat(v.plans);
-    $("#cmp-sub").textContent = `지금 예산 ${(v.current_budget / 10000)}만 원 · 예산별 비교`;
-    renderPlans();
-  } catch { $("#cmp-sub").textContent = "지금 예산 기준"; }
-}
-
-/* AI 코파일럿 요약은 화면을 먼저 띄운 뒤 따로 받음(AI 호출이 몇 초 걸려서) */
 async function loadCopilot(seq, level) {
   if (C.dash.engines.copilot?.stub || /AI 요약/.test(JSON.stringify(C.dash.copilot.evidence || []))) return;
   $("#cp-time").innerHTML = `${C.dash.copilot.updated_at} 업데이트<span class="cp-wait">AI 요약 쓰는 중…</span>`;
@@ -215,16 +172,14 @@ function render() {
   const d = C.dash, s = d.summary, m = C.meta;
   $("#date-label").textContent = `${d.service_date_label} · ${m.service.area}`;
   const skip = (s.walk_better || 0) + (s.bus_better || 0);
-  $("#h-total").textContent = (skip ? `${s.requested}명 (버스·걷기로 충분한 ${skip}명 제외 → 셔틀 ${s.total}명)` : s.total + "명") + ` · 실제 앱 신청 ${s.worker_all ?? s.worker}건` + ((s.worker_all ?? s.worker) > s.worker ? ` (셔틀 편성 ${s.worker}건)` : "");
+  $("#h-total").textContent = (skip ? `${s.requested}명 · 셔틀 ${s.total}명` : s.total + "명") + ` · 앱 ${s.worker_all ?? s.worker}건`;
+  $("#h-total").parentElement.title = skip ? `버스·걷기로 충분한 ${skip}명은 셔틀 편성에서 빼요` : "";
   const hrs = m.service.service_hours || ["01:00", "03:30"];
-  $("#h-hours").textContent = `${hrs[0]} ~ ${hrs[1]}`;
   $("#hours-a").value = hrs[0]; $("#hours-b").value = hrs[1];
   $("#h-budget").textContent = m.policy.daily_budget.toLocaleString() + "원";
-  $("#h-fleet").textContent = m.vehicles.map((v) => `${v.name} ${v.count}대`).join(", ");
+  $("#h-fleet").textContent = m.vehicles.map((v) => `${v.name.split(" ")[0]} ${v.count}`).join(" · ");
   const anyStub = Object.values(d.engines).some((e) => e.stub);
   // (가정값 표시 칩은 화면에서 뺌)
-  $("#engine-box").innerHTML = "<b>연결된 엔진</b>" + Object.entries(d.engines).map(([k, v]) =>
-    `<div>${{ parser: "귀가비서", diagnoser: "경로 진단", demand: "수요", optimizer: "편성", copilot: "코파일럿" }[k]} · <span class="${v.stub ? "s" : "c"}">${v.stub ? "기본 규칙" : "연결됨"}</span></div>`).join("");
   const ai = d.engines.parser;
   $("#ai-box").innerHTML = `<b>AI 귀가비서</b><span class="${ai.stub ? "s" : "c"}">${ai.stub ? "규칙 기반으로 답하는 중" : esc(ai.label || "AI 연결됨")}</span>
     <button type="button" class="llm-check" id="llm-check">AI 연결 확인</button><div id="llm-out"></div>
@@ -243,10 +198,10 @@ function render() {
   $("#dests").innerHTML = s.by_destination.map((x) => `<div class="drow"><div class="t"><span>${esc(x.name.replace(" 방면", ""))} <span class="muted small">${x.route}</span></span><b>${x.count}명</b></div><div class="track"><i style="width:${(x.count / dmax) * 100}%"></i></div></div>`).join("");
   const ha = s.by_home_area.slice(0, 8), hmax = Math.max(1, ...ha.map((x) => x.count));
   const hsuffix = (g) => (g === "서울 외" || g.endsWith("구") ? g : g + "구");
-  $("#home-areas").innerHTML = ha.length ? ha.map((x) => `<div class="drow"><div class="t"><span>${esc(hsuffix(x.area))}</span><b>${x.count}명${x.worker ? ` <span class="src-w small">앱 ${x.worker}</span>` : ""}</b></div><div class="track"><i style="width:${(x.count / hmax) * 100}%;background:#7B61FF"></i></div></div>`).join("")
+  if ($("#home-areas")) $("#home-areas").innerHTML = ha.length ? ha.map((x) => `<div class="drow"><div class="t"><span>${esc(hsuffix(x.area))}</span><b>${x.count}명${x.worker ? ` <span class="src-w small">앱 ${x.worker}</span>` : ""}</b></div><div class="track"><i style="width:${(x.count / hmax) * 100}%;background:#7B61FF"></i></div></div>`).join("")
     : `<p class="muted small">아직 집 지역을 적은 신청이 없어요</p>`;
   const est = d.destination_estimate;
-  $("#home-note").textContent = `예측 신청의 집 지역은 추정값이에요 · 근거: ${est.label}. 앱 신청자는 직접 고른 값.`;
+  if ($("#home-note")) $("#home-note").textContent = `예측 신청의 집 지역은 추정값이에요 · 근거: ${est.label}. 앱 신청자는 직접 고른 값.`;
   $("#wp-foot").innerHTML = `참여 사업장 : ${s.by_workplace.map((w) => `${esc(w.name.replace(/ \S+층$| B1$/, ""))} ${w.count}`).join(" · ")}<br>앱 신청 <b class="src-w">${s.worker}건</b> + ${C.meta.engines.demand.stub ? "가상" : "예측"} 신청 ${s.synthetic}건 · 수요 수준 ${s.level_label}`;
   document.querySelectorAll("#level button").forEach((b) => b.classList.toggle("on", b.dataset.level === C.level));
 
@@ -307,6 +262,7 @@ function renderPlans() {
 // 수준별 후보 비교표 (제안서: 출발시각 6 × 승차 지점 2 × 유형 2 = 24개)
 function renderCands(plans, sel) {
   const rows = plans.flatMap((p) => (p.metrics.candidate_table || []).map((r) => ({ ...r, plan: p.plan_id })));
+  if (!$("#cands")) return;
   if (!rows.length) { $("#cands").innerHTML = ""; return; }
   rows.sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0) || a.point.localeCompare(b.point) || a.plan.localeCompare(b.plan));
   $("#cands").innerHTML = `<h3 class="cand-h">후보 ${rows.length}개 비교 <span class="muted small">출발시각 ${new Set(rows.map((r) => r.time)).size} × 승차 지점 ${new Set(rows.map((r) => r.point_id)).size} × 유형 ${new Set(rows.map((r) => r.type)).size} · 수요 수준 ${esc(C.dash.summary.level_label)}</span></h3>
@@ -415,16 +371,17 @@ $("#reset").addEventListener("click", async () => {
 });
 
 $("#tn-trips").addEventListener("click", (e) => { if (e.target.closest("a")) return; const tr = e.target.closest("[data-tn]"); if (!tr) return; const i = +tr.dataset.tn; C.tnOpen = C.tnOpen === i ? -1 : i; loadTonight(); });
-/* 오늘 밤 진행판: 게시된 회차별 탑승 확인·셔틀 위치, 미편성 택시 합승 묶음 */
+/* 오늘 밤 운행: 게시된 회차별 탑승 확인·셔틀 위치, 미편성 택시 합승 묶음 */
 async function loadTonight() {
   let r; try { r = await API.get("/api/admin/tonight"); } catch (e) { $("#tn-trips").innerHTML = `<p class="muted">불러오지 못했어요: ${esc(e.message)}</p>`; return; }
   C.tn = r;
+  $("#tab-tonight").classList.toggle("tn-none", !r.published);   // 확정 전에는 빈 진행판·지도를 숨기고 안내 한 번만
   if (!r.published) {
     $("#tn-sub").textContent = `운영 시각 ${r.now}`;
-    $("#tn-trips").innerHTML = `<div class="empty">아직 확정한 운행안이 없어요. 편성 대시보드에서 운행을 확정하면 여기서 회차별로 따라가요.</div>`;
+    $("#tn-trips").innerHTML = `<div class="empty">아직 확정한 운행안이 없어요. 편성 화면에서 운행을 확정하면 여기서 회차별로 따라가요.</div>`;
     $("#tn-groups").innerHTML = repeatHtml(r.repeat); return;
   }
-  $("#tn-sub").textContent = `${r.published_at} 확정 · ${r.plan_title} · 운영 시각 ${r.now} · 비용 ${r.cost.toLocaleString()}원 (예산의 ${Math.round(100 * r.cost / r.budget)}%)`;
+  $("#tn-sub").textContent = `운영 시각 ${r.now}`;
   const ph = (p) => !p ? "-" : p.phase === "done" ? "운행 끝" : p.phase === "moving" ? `이동 중 · 다음 ${esc(p.next || "")}` : p.phase === "before" ? "출발 전" : esc(p.phase || "");
   if (C.tnOpen == null && r.trips.length) C.tnOpen = (r.trips.find((t) => t.app_riders) || r.trips[0]).i;   // 실제 신청이 있는 회차를 먼저 펼침
   const stopRow = (s, k) => `<li><i>${k + 1}</i><em>${s.time}</em><span>${esc(s.name)}</span><span class="muted">${[s.board ? `승차 ${s.board}명 중 ${s.boarded}명 확인${s.noshow ? ` · 노쇼 ${s.noshow}` : ""}` : "", s.alight ? `하차 ${s.alight}명` : ""].filter(Boolean).join(" · ")}</span></li>`;
@@ -478,19 +435,16 @@ function renderNewApps() {
   const times = [...new Set(xs.map((x) => x.ready_time).filter(Boolean))].sort().slice(0, 4).join(", ");
   const busNote = bus ? `버스·걷기 안내로 충분한 신청 ${bus}건${xs.length ? "은 따로 있어요." : "이 들어왔어요. 셔틀 편성은 그대로 두셔도 돼요."}` : "";
   el.innerHTML = xs.length
-    ? `<b>운행 확정 뒤 셔틀 새 신청 ${xs.length}건</b><span>${times ? `${esc(times)} 퇴근 · ` : ""}아직 확정된 운행안에 들어 있지 않아요. 편성 대시보드에서 다시 확정하면 반영돼요. ${busNote}</span><button class="btn btn-line" data-goto="dispatch">편성 대시보드 보기</button>`
+    ? `<b>운행 확정 뒤 셔틀 새 신청 ${xs.length}건</b><span>${times ? `${esc(times)} 퇴근 · ` : ""}아직 확정된 운행안에 들어 있지 않아요. 편성 화면에서 다시 확정하면 반영돼요. ${busNote}</span><button class="btn btn-line" data-goto="dispatch">편성 화면 보기</button>`
     : `<b>운행 확정 뒤 새 신청 ${bus}건</b><span>${busNote}</span>`;
   const g = el.querySelector("[data-goto]"); if (g) g.onclick = () => $("#nav [data-tab=dispatch]").click();
 }
 /* 게시 결과 */
 function renderResult() {
   const pub = C.pub.published;
-  if (!pub) { $("#result-box").innerHTML = `<h3>편성 결과</h3><div class="empty">아직 확정한 운행안이 없어요. 편성 대시보드에서 운행안을 확정해 주세요.</div>`; return; }
+  if (!pub) { $("#result-box").innerHTML = `<h3>확정된 운행안</h3><div class="empty">아직 확정한 운행안이 없어요. 편성 화면에서 운행안을 확정하면 여기서 회차별로 따라가요.</div>`; return; }
   const p = pub.plan;
-  $("#result-box").innerHTML = `<div class="detail-h"><h3>확정된 운행안 · ${esc(p.title)}</h3><span class="muted small">${pub.published_at} 확정 · 수요 수준 ${(C.meta.demand_levels[pub.level] || {}).label || "보통"} · 배정 ${p.served}명 · 미편성 ${p.unassigned.length}명 · 비용 ${p.total_cost.toLocaleString()}원</span></div>${splitLine(pub.split)}<div class="detail-grid"><div id="r-trips"></div><div id="r-un"></div></div>`;
-  renderDetail(p, $("#r-trips"), $("#r-un"));
-  const box = document.createElement("div"); box.innerHTML = `<h3 style="margin-top:18px">미편성 대안</h3><p class="muted small">미편성자 화면에는 가장 나은 심야버스 경로와 같은 방향 택시 합승이 함께 안내돼요. 묶음은 '오늘 밤 진행판'에서 볼 수 있어요.</p>`;
-  $("#result-box").appendChild(box);
+  $("#result-box").innerHTML = `<div class="detail-h"><h3>확정된 운행안 · ${esc(p.title)}</h3><span class="muted small">${pub.published_at} 확정 · 수요 수준 ${(C.meta.demand_levels[pub.level] || {}).label || "보통"} · 배정 ${p.served}명 · 미편성 ${p.unassigned.length}명 · 비용 ${p.total_cost.toLocaleString()}원</span></div>${splitLine(pub.split)}`;
 }
 function renderLog() {
   if (!C.pub) return;
@@ -534,7 +488,7 @@ function timeSelect(id) {
       try {
         await load(true);
         // 열어 둔 탭도 새 신청·취소가 보이게 다시 그림
-        if (C.tab === "apps") renderApps(); else if (C.tab === "result") renderResult(); else if (C.tab === "log") renderLog(); else if (C.tab === "tonight") loadTonight();
+        if (C.tab === "apps") renderApps(); else if (C.tab === "tonight") { renderResult(); renderLog(); loadTonight(); }
       } catch {} finally { C.loading = false; }
     }
   }, 8000);
