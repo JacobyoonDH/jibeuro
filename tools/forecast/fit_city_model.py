@@ -431,6 +431,31 @@ def main():
     ]
     out["series"] = [{"ym": m, "city": round(full.totals[full.train.index(m)] / days_in(m)),
                       "ddm": round(full.group_total(ddm_stops, m) / days_in(m))} for m in months]
+    # 셔틀 승차 지점(근무지)별 신청 비중: 동대문 20개 정류소 각각의 앞으로 12개월 예측 승차를
+    # 4개 승차 지점에 거리 제곱 반비례로 나눠 더함 (가까운 지점일수록 많이 가져감, 50m 미만은 50m로 봄)
+    ref = json.loads((ROOT / "data" / "reference.json").read_text(encoding="utf-8"))
+    wps = {w["id"]: w["coord"] for w in ref.get("workplaces", [])}
+    coords = {}
+    for r in read(RAW / "stops.csv"):
+        a = r["ARS_ID"].zfill(5)
+        if a in ddm_stops:
+            coords[a] = (float(r["Y좌표"]), float(r["X좌표"]), r["정류소명"])
+    dist = lambda p, q: max(50.0, math.hypot((p[0] - q[0]) * 111000, (p[1] - q[1]) * 88000))  # noqa: E731
+    share, per_stop = {k: 0.0 for k in wps}, []
+    for a in ddm_stops:
+        if a not in coords:
+            continue
+        pday = sum(full.predict(chosen, {a}, m) for m in future) / tot_days
+        inv = {k: 1 / dist(coords[a], c) ** 2 for k, c in wps.items()}
+        t_inv = sum(inv.values())
+        for k in inv:
+            share[k] += pday * inv[k] / t_inv
+        per_stop.append({"ars": a, "name": coords[a][2], "forecast_per_day": round(pday, 1),
+                         "nearest": max(inv, key=inv.get)})
+    tot_share = sum(share.values()) or 1
+    out["workplace_share"] = {k: round(v / tot_share, 4) for k, v in share.items()}
+    out["stop_forecast"] = sorted(per_stop, key=lambda r: -r["forecast_per_day"])
+    print("승차 지점별 비중: " + ", ".join(f"{k} {v:.0%}" for k, v in out["workplace_share"].items()))
     if not args.no_write:
         OUT.parent.mkdir(parents=True, exist_ok=True)
         OUT.write_text(json.dumps(out, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")

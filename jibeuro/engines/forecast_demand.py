@@ -8,7 +8,7 @@
         level       = low | normal | high          (수요 3수준 시나리오)
         ready_time  = "HH:MM" 퇴근 시각 칸(예: 10분·30분 단위)
         expected    = 그 칸의 예상 신청 수 (소수 가능, 반올림해서 신청 생성)
-        workplace_id / destination_id = 비우면 reference.synthetic_base 비율로 나눔
+        workplace_id / destination_id = 비우면 근무지는 수요 모형의 승차 지점 비중(demand_model.json workplace_share), 목적지는 reference.synthetic_base 비율로 나눔
   예시: data/forecast/demand_forecast.example.csv
 
 파일이 없으면 BoardingQuantileDemand(OA-12913 분위수)로 계산합니다(지금 기본 동작).
@@ -22,7 +22,7 @@ from ..contracts import Application
 from ..destinations import weights as _hw
 from ..reference import ROOT
 from ..schedule import in_service_hours
-from .boarding_demand import BoardingQuantileDemand
+from .boarding_demand import BoardingQuantileDemand, workplace_weights
 
 PATH = os.environ.get("JIBEURO_FORECAST", os.path.join(ROOT, "data", "forecast", "demand_forecast.csv"))
 
@@ -69,7 +69,7 @@ class ForecastFileDemand:
             for _ in range(max(0, k)):
                 out.append(Application(
                     id=f"P{level[0].upper()}{len(out) + 1:03d}", ready_time=t,
-                    workplace_id=wp or pick(base["workplace_weights"]),
+                    workplace_id=wp or pick(workplace_weights(base)),
                     destination_id=dest or pick(base["destination_weights"]),
                     max_wait_min=reference["service"]["default_max_wait_min"], source="forecast", via="form",
                             home_area=(pick(_hw()) if _hw() else None)))

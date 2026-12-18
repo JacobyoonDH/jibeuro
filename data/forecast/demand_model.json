@@ -1093,5 +1093,133 @@
    "city": 19007,
    "ddm": 1278
   }
+ ],
+ "workplace_share": {
+  "pyeonghwa": 0.2482,
+  "doota": 0.2535,
+  "migliore": 0.3022,
+  "jonghap": 0.1961
+ },
+ "stop_forecast": [
+  {
+   "ars": "01023",
+   "name": "동대문역.흥인지문",
+   "forecast_per_day": 289.0,
+   "nearest": "pyeonghwa"
+  },
+  {
+   "ars": "02174",
+   "name": "동대문역사문화공원",
+   "forecast_per_day": 223.6,
+   "nearest": "migliore"
+  },
+  {
+   "ars": "02173",
+   "name": "동대문역사문화공원",
+   "forecast_per_day": 124.4,
+   "nearest": "migliore"
+  },
+  {
+   "ars": "02171",
+   "name": "동대문역사문화공원역9번출구",
+   "forecast_per_day": 118.0,
+   "nearest": "migliore"
+  },
+  {
+   "ars": "01037",
+   "name": "동대문역.흥인지문",
+   "forecast_per_day": 108.5,
+   "nearest": "pyeonghwa"
+  },
+  {
+   "ars": "01041",
+   "name": "동묘앞.서울혜화경찰서",
+   "forecast_per_day": 108.3,
+   "nearest": "pyeonghwa"
+  },
+  {
+   "ars": "01044",
+   "name": "동묘앞.서울혜화경찰서",
+   "forecast_per_day": 92.0,
+   "nearest": "pyeonghwa"
+  },
+  {
+   "ars": "01021",
+   "name": "종로6가.동대문종합시장",
+   "forecast_per_day": 57.9,
+   "nearest": "jonghap"
+  },
+  {
+   "ars": "01022",
+   "name": "종로6가.동대문종합시장",
+   "forecast_per_day": 44.4,
+   "nearest": "jonghap"
+  },
+  {
+   "ars": "02235",
+   "name": "광희동.동대문역사문화공원역",
+   "forecast_per_day": 42.8,
+   "nearest": "migliore"
+  },
+  {
+   "ars": "02170",
+   "name": "동대문역사문화공원역8번출구",
+   "forecast_per_day": 37.2,
+   "nearest": "migliore"
+  },
+  {
+   "ars": "01019",
+   "name": "종로5가역.광장시장",
+   "forecast_per_day": 33.5,
+   "nearest": "jonghap"
+  },
+  {
+   "ars": "02169",
+   "name": "을지로6가.국립중앙의료원",
+   "forecast_per_day": 24.8,
+   "nearest": "migliore"
+  },
+  {
+   "ars": "02172",
+   "name": "을지로6가.국립중앙의료원",
+   "forecast_per_day": 18.8,
+   "nearest": "migliore"
+  },
+  {
+   "ars": "01020",
+   "name": "종로5가역.광장시장",
+   "forecast_per_day": 17.5,
+   "nearest": "jonghap"
+  },
+  {
+   "ars": "01214",
+   "name": "동대문",
+   "forecast_per_day": 11.8,
+   "nearest": "jonghap"
+  },
+  {
+   "ars": "02166",
+   "name": "을지로5가.중부시장",
+   "forecast_per_day": 7.9,
+   "nearest": "migliore"
+  },
+  {
+   "ars": "01205",
+   "name": "종로5가.효제초등학교",
+   "forecast_per_day": 3.6,
+   "nearest": "jonghap"
+  },
+  {
+   "ars": "01240",
+   "name": "동묘앞역.롯데캐슬천지인",
+   "forecast_per_day": 2.3,
+   "nearest": "pyeonghwa"
+  },
+  {
+   "ars": "02274",
+   "name": "광희문.광희동사거리",
+   "forecast_per_day": 0.0,
+   "nearest": "migliore"
+  }
  ]
 }

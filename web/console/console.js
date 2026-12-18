@@ -93,6 +93,7 @@ function renderDemandModel() {
       <tr><td>기획안 기준 (${m.data.plan_months ? ym(m.data.plan_months[0]) + "~ " + m.data.plan_n_months : 30}개월 월평균)</td><td>${n(lv.old_boardings.low)}</td><td>${n(lv.old_boardings.normal)}</td><td>${n(lv.old_boardings.high)}</td></tr>
       <tr><td>모형이 본 앞으로 12개월 (날짜별)</td><td>${n(lv.model_boardings.low)}</td><td>${n(lv.model_boardings.normal)}</td><td>${n(lv.model_boardings.high)}</td></tr>
       <tr><td>셔틀 신청으로 환산</td><td>${lv.model_requests.low}</td><td>${lv.model_requests.normal}</td><td>${lv.model_requests.high}</td></tr></table>
+    ${m.workplace_share ? `<p class="note">승차 지점별 신청 비중은 동대문 20개 정류소 각각의 예측 승차를 가까운 승차 지점에 나눠 정했어요: ${Object.entries(m.workplace_share).map(([k, x]) => `${esc((WP(k) || {}).name || k)} <b>${Math.round(x * 100)}%</b>`).join(" · ")}</p>` : ""}
     <p class="muted small">편성과 예산은 기획안대로 보통 ${m.plan_base}건을 기준으로 둡니다. 신청 환산은 승차에 실제 인원 85%, 근로자 50%, 셔틀 전환 10%를 곱한 운영 가정이에요.</p>`;
   const ap = $("#dm-apply");
   if (ap) ap.onclick = () => { C.level = t.level; document.querySelectorAll("#level button").forEach((x) => x.classList.toggle("on", x.dataset.level === C.level)); load(); renderDemandModel(); toast(`수요 수준을 '${LV_KO[t.level]}'으로 바꿨어요`); };

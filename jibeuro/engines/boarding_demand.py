@@ -15,6 +15,7 @@
 """
 import calendar
 import csv
+import json
 import os
 import random
 
@@ -33,6 +34,21 @@ def _quantile(xs, q):
     f = int(k)
     c = min(f + 1, len(xs) - 1)
     return xs[f] + (xs[c] - xs[f]) * (k - f)
+
+
+_DM = os.path.join(ROOT, "data", "forecast", "demand_model.json")
+
+
+def workplace_weights(base: dict) -> dict:
+    """셔틀 승차 지점별 신청 비중. 수요 모형(tools/forecast/fit_city_model.py)이 동대문 20개 정류소 예측 승차를
+    지점별로 나눈 값이 있으면 그것을, 없으면 reference.synthetic_base 의 가정 가중치를 씀."""
+    try:
+        with open(_DM, encoding="utf-8") as f:
+            share = json.load(f).get("workplace_share") or {}
+    except (OSError, ValueError):
+        share = {}
+    share = {k: v for k, v in share.items() if k in base["workplace_weights"] and v > 0}
+    return share or base["workplace_weights"]
 
 
 class BoardingQuantileDemand:
@@ -75,7 +91,7 @@ class BoardingQuantileDemand:
         rng = random.Random(f"{base['seed']}-{service_date}-{level}-boarding")
         tw = self.ready_time_weights_in(reference)
         pick = lambda w: rng.choices(list(w), weights=list(w.values()))[0]  # noqa: E731
-        return [Application(id=f"F{level[0].upper()}{i + 1:03d}", workplace_id=pick(base["workplace_weights"]),
+        return [Application(id=f"F{level[0].upper()}{i + 1:03d}", workplace_id=pick(workplace_weights(base)),
                             ready_time=pick(tw), destination_id=pick(base["destination_weights"]),
                             max_wait_min=reference["service"]["default_max_wait_min"], source="forecast", via="form",
                             home_area=(pick(_hw()) if _hw() else None))
