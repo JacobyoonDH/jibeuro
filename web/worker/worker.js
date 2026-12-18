@@ -240,7 +240,10 @@ $("#time-pick").addEventListener("click", (e) => {
 document.addEventListener("click", (e) => { if (!$("#time-pop").hidden && !e.target.closest(".tp")) { const t = parseTime($("#time-custom").value); closeTimePop(); if (t && t !== S.form.ready_time) setCustomTime(t); } });
 $("#find").addEventListener("click", async () => {
   const miss = [!S.form.workplace_id && "출발지", !S.form.ready_time && "퇴근 시각", !S.form.destination_id && "목적지"].filter(Boolean);
-  if (miss.length) { toast(miss.join(", ") + "을(를) 먼저 골라 주세요"); return; }
+  if (miss.length) {
+    const typed = !S.form.destination_id && $("#dest-q").value.trim();
+    toast(typed ? "가실 곳을 검색 목록에서 골라 주세요" : miss.join(", ") + "을(를) 먼저 골라 주세요"); return;
+  }
   const fb = $("#find"), label = fb.textContent; fb.disabled = true; fb.textContent = "길을 찾는 중…";   // 처음엔 실제 도로 경로 계산에 몇 초 걸림
   const done = calcWait();
   try { showDiag(await API.post("/api/diagnose", tripBody())); } catch (err) { toast("진단하지 못했어요: " + err.message); }
@@ -461,7 +464,7 @@ async function send1(text) {
     Object.assign(S.form, rest);
     if (origin && origin.coord) S.origin = { name: origin.name, coord: origin.coord, src: "gps", chat: true };
     else if (S.origin && S.origin.chat) S.origin = null;   // 대화에서 근무지를 새로 말하면 앞의 현재 위치는 버림
-    if (place) { S.destPlace = place; $("#dest-q").value = place.name; } else if (rest.destination_id && !place) S.destPlace = null;
+    if (place) { S.destPlace = place; $("#dest-q").value = $("#dest-q").dataset.picked = place.name; } else if (rest.destination_id && !place) S.destPlace = null;
     renderHome();
     if (p.reply) addMsg(esc(p.reply));
     if (!r.diagnosis && (p.intent === "trip" || p.place_rejected)) { S.lastDiag = null; setTimeout(renderQuick, 0); }   // 조건이 바뀌어 다시 묻는 중이면 예전 경로로 신청하지 않게
@@ -762,7 +765,7 @@ const searchDest = debounce(async (q) => {
   const places = await JMap.search(q, DDM);
   const own = S.meta.destinations.filter((d) => (d.name + d.sub + d.stop_name).includes(q.trim())).map((d) => ({ name: d.stop_name || d.name, addr: d.name, coord: d.coord, tag: d.route, did: d.id }));
   showResults(box, own.concat(places), (it) => {
-    $("#dest-q").value = it.name;
+    $("#dest-q").value = $("#dest-q").dataset.picked = it.name;
     // 검색한 곳에서 가장 가까운 심야버스 하차 방향(노선 경로까지 거리)으로 맞춤
     const score = (d) => Math.min(...[d.coord, ...(d.bus_path || [])].map((c) => distM(c, it.coord)));
     const best = it.did ? destById(it.did) : S.meta.destinations.slice().sort((a, b) => score(a) - score(b))[0];
@@ -773,7 +776,21 @@ const searchDest = debounce(async (q) => {
 }, 250);
 $("#gps").addEventListener("click", () => locate());
 $("#wp-q").addEventListener("input", (e) => searchWp(e.target.value));
-$("#dest-q").addEventListener("input", (e) => searchDest(e.target.value));
+$("#dest-q").addEventListener("input", (e) => {
+  // 고른 목적지 이름을 고치기 시작하면 예전 목적지·경로를 지도에서 바로 지움(새 곳을 목록에서 고르면 그 경로를 그림)
+  const v = e.target.value.trim();
+  if (S.form.destination_id && v !== (e.target.dataset.picked || "")) {
+    S.form.destination_id = null; S.destPlace = null; S.form.home_area = ""; S.hint = null; S.hintKey = null;
+    renderDestBus(); drawHomeMap();
+  }
+  searchDest(e.target.value);
+});
+/* 엔터: 검색 목록의 첫 곳을 고름 */
+$("#dest-q").addEventListener("keydown", (e) => {
+  if (e.key !== "Enter" || e.isComposing) return;
+  e.preventDefault();
+  const first = $("#dest-results:not([hidden]) [data-i]"); if (first) first.click();
+});
 
 /* ---------------- PC / 모바일 ---------------- */
 function renderDeviceBits() {
