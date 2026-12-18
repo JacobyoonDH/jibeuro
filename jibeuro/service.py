@@ -1,6 +1,9 @@
 """화면이 쓰는 기능을 엔진 조합으로 구현합니다. 알고리즘은 여기서 registry.get(...) 으로만 불립니다."""
 import datetime as dt
+import hashlib
+import hmac
 import json
+import secrets
 import os
 import re
 import threading
@@ -766,6 +769,8 @@ def apply(body: dict, token: str = None, require_login: bool = False, user_id: s
                    fare_est=(opt or {}).get("total_fare", (opt or {}).get("fare")),
                    drop_est=((opt or {}).get("final") or {}).get("drop"), auto=bool(body.get("auto")))
         st["applications"].append(rec)
+        if user:   # 알림을 켜 둔 사람에게 접수 알림(정기 신청으로 자동 접수된 것도 포함)
+            push.send_many(st, [(user["id"], _apply_message(rec))], _push_gone)
         _save(st)
     return {"application": rec, "apply_deadline": diag.get("apply_deadline"), "run": run, "status": "submitted"}
 
@@ -1108,7 +1113,7 @@ def application_status(app_id: str):
         fl = lastmile.final_leg(alight, place, last["time"])
         timeline.append({"kind": "arrive", "label": "도착", "name": f"{place['name']} ({fl['label']})", "time": fl["end"]})
     return {**base, "status": "assigned", "plan_id": plan["plan_id"], "plan_title": plan["title"],
-            "published_at": pub["published_at"],
+            "published_at": pub["published_at"], "qr": board_qr(pub, app_id),
             "trip": {"trip_id": trip["trip_id"], "vehicle_name": trip["vehicle_name"], "kind": trip["kind"],
                      "plate": ref["vehicles"][0].get("plate", ""), "path": trip["path"]},
             "board": {"name": stop["name"], "time": stop["time"], "coord": stop["coord"]},
@@ -1581,7 +1586,8 @@ def publish(body: dict):
                            "application_ids": [a["id"] for a in d["applications"]],
                            "walk_ids": d.get("walk_application_ids", []),
                            "bus_ids": d.get("bus_application_ids", []),
-                           "split": cost_split(plan, d["applications"])}
+                           "split": cost_split(plan, d["applications"]),
+                           "qr_key": secrets.token_hex(12)}   # QR 승차권 서명 열쇠(운행 확정마다 새로 만듦)
         _record_misses(st, plan, d["service_date"])
         worker_ids = {a["id"] for a in st["applications"]}
         assigned = {r for t in plan["trips"] for r in t["riders"]}
@@ -1870,11 +1876,56 @@ def driver_trips():
     return {"trips": trips, "now": clock_now(st), "published_at": pub["published_at"]}
 
 
+QR_PREFIX = "JB1"
+
+
+def _qr_sig(pub, app_id):
+    key = (pub.get("qr_key") or f"{pub.get('service_date')}|{pub.get('published_at')}").encode()
+    return hmac.new(key, app_id.encode(), hashlib.sha256).hexdigest()[:10]
+
+
+def board_qr(pub, app_id):
+    """QR 승차권 내용. 운행 확정 때 만든 열쇠로 서명해서, 다시 확정하면 예전 QR은 쓸 수 없음."""
+    return f"{QR_PREFIX}.{app_id}.{_qr_sig(pub, app_id)}"
+
+
+def _qr_app(pub, text):
+    """QR 내용을 확인해 신청 번호를 돌려줌. 잘못된 QR이면 (None, 이유)."""
+    parts = str(text or "").strip().split(".")
+    if len(parts) != 3 or parts[0] != QR_PREFIX:
+        return None, "집으로 승차권 QR이 아니에요"
+    aid, sig = parts[1], parts[2]
+    if not hmac.compare_digest(sig, _qr_sig(pub, aid)):
+        return None, "오늘 운행의 승차권이 아니에요. 승객 화면을 새로 고쳐 달라고 해 주세요"
+    return aid, None
+
+
 def driver_board(body: dict):
     aid = body.get("application_id")
     with _lock:
         st = _load()
         pub = st.get("published")
+        rider = None
+        if body.get("qr") is not None:
+            if not pub:
+                return {"error": "not_found", "detail": "아직 확정된 운행이 없어요"}, 404
+            aid, why = _qr_app(pub, body.get("qr"))
+            if not aid:
+                return {"error": "bad_qr", "detail": why}, 400
+            trip = next((t for t in pub["plan"]["trips"] if any(aid in s.get("board", []) for s in t["stops"])), None)
+            if not trip:
+                return {"error": "not_found", "detail": "오늘 밤 운행 명단에 없는 승차권이에요"}, 404
+            stop = next(s for s in trip["stops"] if aid in s.get("board", []))
+            app = next((a for a in st["applications"] if a["id"] == aid), {}) or {}
+            nm = ((st.get("users") or {}).get(app.get("user_id") or "") or {}).get("name") or ""
+            rider = {"id": aid, "name": (nm[:1] + "*" * max(1, len(nm) - 1)) if nm else aid,
+                     "trip_id": trip["trip_id"], "stop": stop["name"].split(" (")[0], "time": stop["time"],
+                     "already": bool(st["boardings"].get(aid))}
+            if body.get("trip_id") and str(body["trip_id"]) != str(trip["trip_id"]):
+                return {"error": "other_trip", "detail": f"{trip['trip_id']}호 차량 승객이에요 ({stop['time']} {rider['stop']} 승차)",
+                        "rider": rider}, 409
+            if app.get("noshow"):
+                return {"error": "noshow", "detail": "이미 노쇼로 기록된 승차권이에요", "rider": rider}, 409
         if not aid or not pub or not _find_in_plan(pub["plan"], aid):
             return {"error": "not_found", "detail": "오늘 밤 운행 명단에 없는 사람이에요"}, 404
         if body.get("undo"):
@@ -1884,7 +1935,10 @@ def driver_board(body: dict):
             _live(st)["boarded_by"][aid] = "driver"
             _live(st)["boarded_clock"][aid] = clock_now(st)
         _save(st)
-    return {"ok": True, "boarded_at": st["boardings"].get(aid)}
+    out = {"ok": True, "boarded_at": st["boardings"].get(aid)}
+    if rider:
+        out["rider"] = rider
+    return out
 
 
 def driver_position(body: dict):
@@ -2076,10 +2130,24 @@ def _publish_messages(st):
             t, name = boards[a["id"]]
             out.append((uid, {"title": f"탑승 확정 · {t} 승차", "url": PUSH_URL, "tag": "ride-" + a["id"],
                               "body": f"{name} 정류장에서 {t}에 타세요. 내리는 정류소와 요금은 앱에서 확인하세요."}))
+        elif a["id"] in (pub.get("walk_ids") or []):
+            out.append((uid, {"title": "셔틀 신청이 취소됐어요 · 걸어가는 게 빨라요", "url": PUSH_URL, "tag": "ride-" + a["id"],
+                              "body": "걸어가는 게 셔틀보다 빠르거나 비슷해서 이번 셔틀에서 뺐어요. 걷는 길을 앱에서 안내해 드려요. 수수료는 없어요."}))
+        elif a["id"] in (pub.get("bus_ids") or []):
+            out.append((uid, {"title": "셔틀 신청이 취소됐어요 · 심야버스로 가세요", "url": PUSH_URL, "tag": "ride-" + a["id"],
+                              "body": "심야버스로 충분히 갈 수 있어서 이번 셔틀에서 뺐어요. 탈 버스를 앱에서 안내해 드려요. 수수료는 없어요."}))
         else:
-            out.append((uid, {"title": "이번 회차는 셔틀이 편성되지 않았어요", "url": PUSH_URL, "tag": "ride-" + a["id"],
-                              "body": "대신 갈 수 있는 심야버스·택시 합승을 앱에서 안내해 드려요. 수수료는 없어요."}))
+            un = next((u for u in pub["plan"].get("unassigned", []) if u.get("application_id") == a["id"]), {})
+            why = str(un.get("reason") or "").rstrip(".")
+            out.append((uid, {"title": "셔틀이 편성되지 않아 신청이 취소됐어요", "url": PUSH_URL, "tag": "ride-" + a["id"],
+                              "body": (f"사유: {why}. " if why else "") + "대신 갈 수 있는 심야버스·택시 합승을 앱에서 안내해 드려요. 수수료는 없어요."}))
     return out
+
+
+def _apply_message(rec):
+    run, dl = rec.get("run"), rec.get("apply_deadline")
+    return {"title": f"셔틀 신청이 접수됐어요{f' · {run} 출발 회차' if run else ''}", "url": PUSH_URL, "tag": "ride-" + rec["id"],
+            "body": (f"{dl} 신청 마감 때 " if dl else "마감 때 ") + "탑승 확정 여부를 알려 드려요. 확정 전에는 언제 취소해도 무료예요."}
 
 
 def push_tick():

@@ -548,5 +548,23 @@ html.inapp .landing, html.inapp .land-card { transform: none !important; will-ch
 
 html.pc .calc-bg { align-items: center; }
 html.pc .calc { border-radius: 22px; }
+
+/* QR 승차권 */
+.qr-box { width: 240px; height: 240px; display: grid; place-items: center; background: #fff; border-radius: 14px; }
+.qr-box svg { display: block; }
+.qr-done { width: 120px; height: 120px; border-radius: 50%; background: #E1F8E1; color: #04B400; font-size: 64px; font-weight: 900; display: grid; place-items: center; }
+.qr-t { font-size: 17px; }
+/* 화면을 열어 둔 채 운행이 확정될 때 위에서 내려오는 알림 */
+.ride-banner { position: fixed; z-index: 3000; left: 50%; top: 10px; width: min(420px, calc(100% - 20px)); transform: translate(-50%, -140%);
+  transition: transform .35s cubic-bezier(.2, .9, .3, 1.2); display: flex; gap: 12px; align-items: flex-start; text-align: left;
+  border: 0; border-radius: 18px; padding: 12px 14px; background: rgba(255, 255, 255, .97); color: #191F28; font: inherit;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .28); cursor: pointer; }
+.ride-banner.in { transform: translate(-50%, 0); }
+.ride-banner .ic { flex: none; width: 38px; height: 38px; border-radius: 10px; background: #0F9F6E; color: #fff; display: grid; place-items: center; font-weight: 800; font-size: 18px; }
+.ride-banner.no .ic { background: #6B7684; }
+.ride-banner .tx { display: grid; gap: 2px; min-width: 0; }
+.ride-banner small { color: #8B95A1; font-size: 12px; }
+.ride-banner b { font-size: 15px; }
+.ride-banner .tx > span { font-size: 13px; color: #4E5968; line-height: 1.4; }
 /* 마우스로 쓰는 화면에서는 빠른 질문이 옆으로 숨지 않고 다음 줄로 내려감 */
 @media (hover: hover) and (pointer: fine) { .quick { flex-wrap: wrap; overflow-x: visible; } }

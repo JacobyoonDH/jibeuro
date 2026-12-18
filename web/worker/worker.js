@@ -539,6 +539,9 @@ async function loadRide() {
   const key = st.status + (st.published_at || "") + (st.boarded_at || "") + (st.noshow ? "N" : "");
   if (sh.dataset.key === key) { if (st.status === "assigned" || st.status === "waiting") updateLive(id, m); return; }
   sh.dataset.key = key;
+  const prev = S.rideSeen && S.rideSeen.id === id ? S.rideSeen.status : null;
+  S.rideSeen = { id, status: st.status };
+  if (prev === "waiting" && st.status !== "waiting" && !st.noshow) rideBanner(st);   // 화면을 열어 둔 채 운행이 확정된 순간
 
   if (st.status === "waiting") {
     m.clear(); drawWalk(m, st.walk, "승차 예정");
@@ -601,22 +604,55 @@ async function loadRide() {
   $("#qr").onclick = () => showQR(a.id, st);
   $("#boardBtn").onclick = async () => { await API.post(`/api/applications/${id}/board`); toast("탑승을 확인했어요. 안전한 귀가 되세요!"); sh.dataset.key = ""; loadRide(); };
 }
+function rideBanner(st) {
+  // 앱을 열어 둔 상태에서 운행 확정 결과가 나오면 휴대폰 알림처럼 위에서 내려오는 안내
+  const ok = st.status === "assigned";
+  const title = ok ? `탑승 확정 · ${st.board.time} 승차` : "셔틀이 편성되지 않아 신청이 취소됐어요";
+  const body = ok ? `${st.board.name.split(" (")[0]} 정류장에서 ${st.board.time}에 타세요. 탈 때 QR 승차권을 보여 주세요.`
+    : `${st.reason || "이번 회차에 편성되지 않았어요"} · 대신 갈 길을 안내해 드려요. 수수료는 없어요.`;
+  document.querySelectorAll(".ride-banner").forEach((x) => x.remove());
+  const el = document.createElement("button"); el.type = "button"; el.className = "ride-banner" + (ok ? "" : " no");
+  el.innerHTML = `<span class="ic">路</span><span class="tx"><small>집으로 · 지금</small><b>${esc(title)}</b><span>${esc(body)}</span></span>`;
+  el.onclick = () => { el.remove(); if (ok && st.qr) showQR(st.application.id, st); };
+  document.body.appendChild(el);
+  requestAnimationFrame(() => el.classList.add("in"));
+  try { navigator.vibrate && navigator.vibrate([120, 60, 120]); } catch {}
+  setTimeout(() => { el.classList.remove("in"); setTimeout(() => el.remove(), 400); }, 7000);
+}
+function qrSvg(text) {
+  // 실제로 읽히는 QR (vendor/qrcode). 라이브러리가 없으면 빈 칸
+  if (!window.qrcode || !text) return "";
+  const q = qrcode(0, "M"); q.addData(text); q.make();
+  const n = q.getModuleCount(), cells = [];
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) cells.push(`M${x} ${y}h1v1h-1z`);
+  return `<svg viewBox="-3 -3 ${n + 6} ${n + 6}" width="240" height="240" shape-rendering="crispEdges" role="img" aria-label="QR 승차권"><rect x="-3" y="-3" width="${n + 6}" height="${n + 6}" fill="#fff"/><path d="${cells.join("")}" fill="#191F28"/></svg>`;
+}
 function showQR(id, st) {
-  // 예시 QR 모양(신청번호 해시로 만든 패턴). 실서비스에서는 서명된 토큰을 QR 라이브러리로 인코딩.
-  let h = 0; for (const c of id + st.published_at) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  const n = 21, cells = [];
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    const finder = (x < 7 && y < 7) || (x > 13 && y < 7) || (x < 7 && y > 13);
-    let on;
-    if (finder) { const fx = x > 13 ? x - 14 : x, fy = y > 13 ? y - 14 : y; on = fx === 0 || fy === 0 || fx === 6 || fy === 6 || (fx > 1 && fx < 5 && fy > 1 && fy < 5); }
-    else { h = (h * 1103515245 + 12345) >>> 0; on = (h >> 16) & 1; }
-    if (on) cells.push(`<rect x="${x}" y="${y}" width="1" height="1"/>`);
-  }
-  const bg = document.createElement("div"); bg.className = "modal-bg";
-  bg.innerHTML = `<div class="modal qr"><h3>QR 승차권</h3><svg viewBox="-1 -1 23 23" width="220" height="220" fill="#191F28" shape-rendering="crispEdges">${cells.join("")}</svg>
-    <b>${id} · ${st.board.time} ${esc(st.board.name.split(" (")[0])}</b><span class="muted small">기사님께 보여 주세요</span><button class="btn btn-line btn-sm">닫기</button></div>`;
-  bg.onclick = (e) => { if (e.target === bg || e.target.tagName === "BUTTON") bg.remove(); };
+  // 운행 확정 때 서버가 서명한 승차권(JB1.신청번호.서명)을 QR로 보여 줌 → 기사 화면에서 스캔하면 탑승 확인
+  document.querySelectorAll(".modal-bg.qr-bg").forEach((x) => x.remove());
+  const bg = document.createElement("div"); bg.className = "modal-bg qr-bg";
+  const stop = esc(st.board.name.split(" (")[0]);
+  bg.innerHTML = `<div class="modal qr"><h3>QR 승차권</h3>
+    <div class="qr-box">${st.boarded_at ? `<div class="qr-done">✓</div>` : qrSvg(st.qr)}</div>
+    <b class="qr-t">${st.boarded_at ? "탑승 확인됐어요" : `${st.board.time} ${stop} 승차`}</b>
+    <span class="muted small">${st.boarded_at ? "안전한 귀가 되세요" : `${esc(st.trip.plate)} · 기사님께 보여 주세요`}</span>
+    <span class="muted small">${id}</span><button class="btn btn-line btn-sm">닫기</button></div>`;
+  const close = () => { clearInterval(poll); bg.remove(); };
+  bg.onclick = (e) => { if (e.target === bg || e.target.tagName === "BUTTON") close(); };
   document.body.appendChild(bg);
+  // 기사가 QR을 찍으면 이 화면이 바로 '탑승 확인됨'으로 바뀜
+  const poll = st.boarded_at ? null : setInterval(async () => {
+    if (!document.body.contains(bg)) return clearInterval(poll);
+    let s2; try { s2 = await API.get("/api/applications/" + id); } catch { return; }
+    if (s2.boarded_at) {
+      clearInterval(poll);
+      bg.querySelector(".qr-box").innerHTML = `<div class="qr-done">✓</div>`;
+      bg.querySelector(".qr-t").textContent = "탑승 확인됐어요";
+      bg.querySelectorAll(".muted.small")[0].textContent = "안전한 귀가 되세요";
+      try { navigator.vibrate && navigator.vibrate(150); } catch {}
+      const sh = $("#ride-sheet"); if (sh) { sh.dataset.key = ""; loadRide(); }
+    }
+  }, 2000);
 }
 
 
